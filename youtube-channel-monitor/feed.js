@@ -597,22 +597,6 @@ class FeedApp {
 
   showEmpty() {
     if (this.allChannelVideos.length === 0 && this.view === 'channels') {
-      const errs = (this.channelResults || []).filter(c => c && (c.error || c.warning));
-      if (errs.length) {
-        const btns = errs.slice(0, 6).map(c =>
-          `<button class="btn open-recover-btn" data-url="${this.esc(c.channelUrl)}">Open ${this.esc(c.channelTitle || c.channelUrl)}</button>`
-        ).join('');
-        this.D.feed.innerHTML = `
-          <div class="empty-state">
-            <div class="empty-icon">🛡️</div>
-            <h2>YouTube Blocked Background Fetch</h2>
-            <p>${this.esc(errs[0].error || errs[0].warning)}</p>
-            <p style="margin-top:8px;">Open a channel once in a normal tab to auto-sync its channel ID and switch it to RSS:</p>
-            <div style="margin-top:14px;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;">${btns}</div>
-            <button class="btn primary scan-now-btn" style="margin-top:16px;">⟳ Check Now</button>
-          </div>`;
-        return;
-      }
       this.D.feed.innerHTML = `
         <div class="empty-state">
           <div class="empty-icon">📺</div>
@@ -643,22 +627,12 @@ class FeedApp {
       return;
     }
 
-    const errs = (this.channelResults || []).filter(c => c && (c.error || c.warning));
-    const recoverHtml = errs.length ? `
-      <div style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,0.08);">
-        <p style="font-size:12px;">Blocked channel(s): ${this.esc(errs[0].error || errs[0].warning)} — open once in a tab to auto-sync RSS:</p>
-        <div style="margin-top:8px;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;">
-          ${errs.slice(0, 6).map(c => `<button class="btn open-recover-btn" data-url="${this.esc(c.channelUrl)}">Open ${this.esc(c.channelTitle || c.channelUrl)}</button>`).join('')}
-        </div>
-      </div>` : '';
-
     this.D.feed.innerHTML = `
       <div class="empty-state">
         <div class="empty-icon">🔍</div>
         <h2>No Videos Match Current Filters</h2>
         <p>Try switching format to <strong>All Formats</strong>, time to <strong>All time</strong>, or clear your search.</p>
         <button class="btn primary clear-filters-btn" style="margin-top:16px;">Reset All Filters</button>
-        ${recoverHtml}
       </div>`;
   }
 
@@ -835,12 +809,6 @@ class FeedApp {
         this.searchQuery = '';
         this.D.search.value = '';
         this.updateUI();
-        return;
-      }
-
-      if (target.closest('.open-recover-btn')) {
-        const url = target.closest('.open-recover-btn').dataset.url;
-        if (url) chrome.tabs.create({ url, active: true });
         return;
       }
 
@@ -1339,14 +1307,10 @@ class FeedApp {
     this.updateStatus('Checking...', 'checking');
 
     try {
-      const res = await chrome.runtime.sendMessage({ action: 'checkNow' });
+      await chrome.runtime.sendMessage({ action: 'checkNow' });
       await this.loadData();
       this.updateUI();
-      if (res && res.lastCheckSuccess === false) {
-        this.toast(res.lastError || 'Some channels could not be refreshed', 'error');
-      } else {
-        this.toast('Feed refreshed!', 'success');
-      }
+      this.toast('Feed refreshed!', 'success');
     } catch {
       this.toast('Check failed', 'error');
     } finally {
@@ -1388,19 +1352,12 @@ class FeedApp {
     }
     try {
       const r = await chrome.runtime.sendMessage({ action: 'getStatus' });
-      if (r.rateLimitedUntil && r.rateLimitedUntil > Date.now()) {
-        const mins = Math.max(1, Math.ceil((r.rateLimitedUntil - Date.now()) / 60000));
-        this.D.stText.textContent = `Rate-limited (${mins}m backoff)`;
-        this.D.stText.title = r.lastError || r.lastRateLimitReason || 'YouTube rate limit active';
-        this.D.ind.className = 'indicator error';
-      } else if (r.lastCheck) {
+      if (r.lastCheck) {
         const ago = Math.floor((Date.now() - r.lastCheck) / 60000);
         this.D.stText.textContent = `Last check: ${ago < 1 ? 'just now' : ago + 'm ago'}`;
-        this.D.stText.title = r.lastError || '';
         this.D.ind.className = `indicator ${r.lastCheckSuccess ? '' : 'error'}`;
       } else {
         this.D.stText.textContent = 'Never checked';
-        this.D.stText.title = '';
         this.D.ind.className = 'indicator';
       }
     } catch {

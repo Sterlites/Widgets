@@ -86,8 +86,6 @@ btnSettings.addEventListener('click',()=>this.toggleSettings());
 btnToggleAll.addEventListener('click',()=>this.toggleAll());
 res.addEventListener('click',e=>{
 const t=e.target;
-if(t.closest('.btn.open-recover')){this.openCh(t.closest('.btn.open-recover').dataset.url);return;}
-if(t.closest('.btn.expand-time')){this.tf='1week';this.D.fTime.value='1week';this.handleFilt('timeFilter','1week');return;}
 if(t.closest('.btn.remove-selected')){this.rmSelWL();return;}
 if(t.closest('.btn.remove-selected-wv')){this.rmSelWV();return;}
 if(t.closest('.wv-item')){
@@ -168,7 +166,7 @@ const btn=this.D.btnToggleAll;
 const[expI,colI]=['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="16" height="16"><path fill-rule="evenodd" d="M4.25 5.5a.75.75 0 0 0-.75.75v8.5c0 .414.336.75.75.75h8.5a.75.75 0 0 0 .75-.75v-8.5a.75.75 0 0 0-.75-.75h-8.5zm0-1.5A2.25 2.25 0 0 0 2 6.25v8.5A2.25 2.25 0 0 0 4.25 17h8.5A2.25 2.25 0 0 0 15 14.75v-8.5A2.25 2.25 0 0 0 12.75 4h-8.5zM8 6a.75.75 0 0 1 .75.75v4.5a.75.75 0 0 1-1.5 0v-4.5A.75.75 0 0 1 8 6zm4 0a.75.75 0 0 1 .75.75v4.5a.75.75 0 0 1-1.5 0v-4.5A.75.75 0 0 1 12 6z" clip-rule="evenodd"></path></svg> Expand All','<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="16" height="16"><path fill-rule="evenodd" d="M4.25 5.5a.75.75 0 0 0-.75.75v8.5c0 .414.336.75.75.75h8.5a.75.75 0 0 0 .75-.75v-8.5a.75.75 0 0 0-.75-.75h-8.5zm0-1.5A2.25 2.25 0 0 0 2 6.25v8.5A2.25 2.25 0 0 0 4.25 17h8.5A2.25 2.25 0 0 0 15 14.75v-8.5A2.25 2.25 0 0 0 12.75 4h-8.5zM8 6a.75.75 0 0 1 .75.75v4.5a.75.75 0 0 1-1.5 0v-4.5A.75.75 0 0 1 8 6zm4 0a.75.75 0 0 1 .75.75v4.5a.75.75 0 0 1-1.5 0v-4.5A.75.75 0 0 1 12 6z" clip-rule="evenodd"></path></svg> Collapse All'];
 btn.innerHTML=this.allExp?colI:expI;
 }
-handleFilt(key,val){if(key==='timeFilter')this.tf=val;else if(key==='hideWatched')this.hideW=val;this[key]=val;chrome.storage.sync.set({[key]:val});this.updateUI();}
+handleFilt(key,val){this[key]=val;chrome.storage.sync.set({[key]:val});this.updateUI();}
 saveSetting(key,val){this.set[key]=val;chrome.storage.sync.set({[key]:val});}
 switchView(vw){
 if(this.view===vw)return;
@@ -219,17 +217,9 @@ async updStatus(txt=null,typ='normal'){
 if(txt){this.D.stText.textContent=txt;this.D.ind.className=`indicator ${typ}`;return;}
 try{
 const r=await chrome.runtime.sendMessage({action:'getStatus'});
-if(r.rateLimitedUntil&&r.rateLimitedUntil>Date.now()){
-const mins=Math.max(1,Math.ceil((r.rateLimitedUntil-Date.now())/6e4));
-this.D.stText.textContent=`Rate-limited (${mins}m backoff)`;
-this.D.stText.title=r.lastError||r.lastRateLimitReason||'YouTube rate limit active';
-this.D.ind.className='indicator error';
-}else{
 const lc=r.lastCheck?`${Math.floor((Date.now()-r.lastCheck)/6e4)}m ago`:'Never';
 this.D.stText.textContent=r.lastCheck?`Last check: ${lc}`:'Never checked';
-this.D.stText.title=r.lastError||'';
 this.D.ind.className=`indicator ${r.lastCheckSuccess?'':'error'}`;
-}
 }catch{this.D.stText.textContent='Status unknown';this.D.ind.className='indicator error';}
 }
 async checkNow(){
@@ -238,10 +228,9 @@ this.checking=true;
 this.D.btnCheck.disabled=true;
 this.updStatus('Checking...','checking');
 try{
-const res=await chrome.runtime.sendMessage({action:'checkNow'});
+await chrome.runtime.sendMessage({action:'checkNow'});
 await this.refreshData();
-if(res&&res.lastCheckSuccess===false)this.toast(res.lastError||'Some channels failed','error');
-else this.toast('Check complete','success');
+this.toast('Check complete','success');
 }catch(e){this.toast('Check failed','error');}
 finally{this.checking=false;this.D.btnCheck.disabled=false;this.updStatus();}
 }
@@ -461,11 +450,9 @@ catch{const feedUrl=chrome.runtime.getURL('feed.html');chrome.tabs.create({url:f
 }
 async checkChNow(ch){
 try{
-const r=await chrome.runtime.sendMessage({action:'checkChannelNow',channel:ch});
+await chrome.runtime.sendMessage({action:'checkChannelNow',channel:ch});
 await this.refreshData();
-if(r&&!r.success)this.toast(r.error||'Failed to refresh','error');
-else if(r?.result?.stale)this.toast(r.result.warning||'Using cached videos','error');
-else this.toast('Channel refreshed','success');
+this.toast('Channel refreshed','success');
 }catch(e){this.toast('Failed to refresh','error');}
 }
 async toggleMute(url,btn){
@@ -497,15 +484,9 @@ setTimeout(()=>t.remove(),3e3);
 loading(msg){this.D.res.innerHTML=`<div class="loading"><div class="icon-loader">⟳</div><div>${msg}</div></div>`;}
 esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML;}
 emptyState(typ){
-if(typ==='wl')return`<div class="empty"><div class="empty-icon">🕰</div><h3>Watch Later is Empty</h3><p>Add videos using the clock icon.</p></div>`;
-const errs=(this.chRes||[]).filter(c=>c&&(c.error||c.warning));
-const withVids=(this.chRes||[]).filter(c=>!c.error&&!c.stale&&(c.totalVideos?.length||0)>0);
-if(errs.length){
-const btns=errs.slice(0,5).map(c=>`<button class="btn open-recover" data-url="${this.esc(c.channelUrl)}" style="margin:4px;">Open ${this.esc(c.channelTitle||c.channelUrl)}</button>`).join('');
-const filterHint=withVids.length?`<p style="margin-top:8px;font-size:12px;">${withVids.length} other channel(s) have videos older than your current filter. <button class="btn expand-time" style="margin-left:6px;padding:3px 8px;font-size:11px;">Show Last 7 days</button></p>`:'';
-return`<div class="empty"><div class="empty-icon">🛡️</div><h3>YouTube Blocked Background Fetch</h3><p>${this.esc(errs[0].error||errs[0].warning)}</p>${filterHint}<p style="margin-top:8px;font-size:12px;">Open a blocked channel once in a normal tab to auto-sync its ID onto RSS:</p><div style="margin-top:10px;display:flex;flex-wrap:wrap;justify-content:center;gap:4px;">${btns}</div></div>`;
-}
-return`<div class="empty"><div class="empty-icon">📺</div><h3>No Videos Found</h3><p>Try adjusting your filters or adding more channels to your "Vid" bookmarks folder.</p></div>`;
+return typ==='wl'?
+`<div class="empty"><div class="empty-icon">🕰</div><h3>Watch Later is Empty</h3><p>Add videos using the clock icon.</p></div>`:
+`<div class="empty"><div class="empty-icon">📺</div><h3>No Videos Found</h3><p>Try adjusting your filters or adding more channels to your "Vid" bookmarks folder.</p></div>`;
 }
 destroy(){clearInterval(this.statInt);}
 hash(url){let h=0;for(let i=0;i<url.length;i++)h=((h<<5)-h)+url.charCodeAt(i),h&=h;return Math.abs(h).toString();}

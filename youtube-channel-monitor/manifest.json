@@ -19,14 +19,7 @@
   },
   "content_scripts": [
     {
-      "matches": [
-        "https://www.youtube.com/watch*",
-        "https://www.youtube.com/shorts/*",
-        "https://www.youtube.com/@*",
-        "https://www.youtube.com/channel/*",
-        "https://www.youtube.com/c/*",
-        "https://www.youtube.com/user/*"
-      ],
+      "matches": ["https://www.youtube.com/watch*"],
       "js": ["content-watch-sync.js"],
       "run_at": "document_idle"
     }
