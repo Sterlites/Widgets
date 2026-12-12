@@ -11,7 +11,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <div class="brand">
-        <svg class="topbar-logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+        <svg class="topbar-logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d="M21.582 6.186a2.533 2.533 0 0 0-1.76-1.784C18.25 4 12 4 12 4s-6.25 0-7.822.402a2.533 2.533 0 0 0-1.76 1.784C2 7.778 2 12 2 12s0 4.222.418 5.814a2.533 2.533 0 0 0 1.76 1.784C5.75 20 12 20 12 20s6.25 0 7.822-.402a2.533 2.533 0 0 0 1.76-1.784C22 16.222 22 12 22 12s0-4.222-.418-5.814zM10 15.464V8.536L16 12l-6 3.464z"/>
         </svg>
         <span class="brand-title">Feed</span>
@@ -19,16 +19,16 @@
 
       <!-- Navigation Tabs -->
       <nav class="nav-tabs" role="tablist">
-        <button id="tab-ch" class="nav-tab active" role="tab">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M3 4a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H3zm2 2a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6zm4 0a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1V6zm4 0a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1V6z"/></svg>
+        <button id="tab-ch" class="nav-tab active" type="button" role="tab" aria-selected="true">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M3 4a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H3zm2 2a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6zm4 0a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1V6zm4 0a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1V6z"/></svg>
           Channels
         </button>
-        <button id="tab-wl" class="nav-tab" role="tab">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16zm.75-13a.75.75 0 0 0-1.5 0v5c0 .414.336.75.75.75h4a.75.75 0 0 0 0-1.5h-3.25V5z" clip-rule="evenodd"/></svg>
+        <button id="tab-wl" class="nav-tab" type="button" role="tab" aria-selected="false">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16zm.75-13a.75.75 0 0 0-1.5 0v5c0 .414.336.75.75.75h4a.75.75 0 0 0 0-1.5h-3.25V5z" clip-rule="evenodd"/></svg>
           Watch Later (<span id="wl-badge">0</span>)
         </button>
-        <button id="tab-wv" class="nav-tab" role="tab">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 3.5C5 3.5 1.73 7.11.46 9.18a1.25 1.25 0 0 0 0 1.64C1.73 12.89 5 16.5 10 16.5s8.27-3.61 9.54-5.68a1.25 1.25 0 0 0 0-1.64C18.27 7.11 15 3.5 10 3.5zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" clip-rule="evenodd"/></svg>
+        <button id="tab-wv" class="nav-tab" type="button" role="tab" aria-selected="false">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M10 3.5C5 3.5 1.73 7.11.46 9.18a1.25 1.25 0 0 0 0 1.64C1.73 12.89 5 16.5 10 16.5s8.27-3.61 9.54-5.68a1.25 1.25 0 0 0 0-1.64C18.27 7.11 15 3.5 10 3.5zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" clip-rule="evenodd"/></svg>
           Watched (<span id="wv-badge">0</span>)
         </button>
       </nav>
@@ -37,10 +37,10 @@
     <!-- Center Search -->
     <div class="topbar-center">
       <div class="search-box">
-        <svg class="search-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+        <svg class="search-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
           <path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM2 9a7 7 0 1 1 12.452 4.391l3.328 3.329a.75.75 0 1 1-1.06 1.06l-3.329-3.328A7 7 0 0 1 2 9Z" clip-rule="evenodd"/>
         </svg>
-        <input type="search" id="f-search" placeholder="Search channels or videos..." autocomplete="off" spellcheck="false">
+        <input type="search" id="f-search" placeholder="Search channels or videos..." aria-label="Search channels or videos" autocomplete="off" spellcheck="false">
         <kbd class="search-hint">/</kbd>
       </div>
     </div>
@@ -49,19 +49,19 @@
     <div class="topbar-right">
       <!-- View mode switch -->
       <div class="view-switcher" role="group" aria-label="Layout View Modes">
-        <button id="view-grid" class="btn icon-btn active" title="Standard Grid View" data-view="grid">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="16" height="16"><path fill-rule="evenodd" d="M4.25 2A2.25 2.25 0 0 0 2 4.25v2.5A2.25 2.25 0 0 0 4.25 9h2.5A2.25 2.25 0 0 0 9 6.75v-2.5A2.25 2.25 0 0 0 6.75 2h-2.5zm0 9A2.25 2.25 0 0 0 2 13.25v2.5A2.25 2.25 0 0 0 4.25 18h2.5A2.25 2.25 0 0 0 9 15.75v-2.5A2.25 2.25 0 0 0 6.75 11h-2.5zm9-9A2.25 2.25 0 0 0 11 4.25v2.5A2.25 2.25 0 0 0 13.25 9h2.5A2.25 2.25 0 0 0 18 6.75v-2.5A2.25 2.25 0 0 0 15.75 2h-2.5zm0 9A2.25 2.25 0 0 0 11 13.25v2.5A2.25 2.25 0 0 0 13.25 18h2.5A2.25 2.25 0 0 0 18 15.75v-2.5A2.25 2.25 0 0 0 15.75 11h-2.5z" clip-rule="evenodd"/></svg>
+        <button id="view-grid" class="btn icon-btn active" type="button" title="Standard Grid View" aria-label="Standard Grid View" aria-pressed="true" data-view="grid">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="16" height="16" aria-hidden="true"><path fill-rule="evenodd" d="M4.25 2A2.25 2.25 0 0 0 2 4.25v2.5A2.25 2.25 0 0 0 4.25 9h2.5A2.25 2.25 0 0 0 9 6.75v-2.5A2.25 2.25 0 0 0 6.75 2h-2.5zm0 9A2.25 2.25 0 0 0 2 13.25v2.5A2.25 2.25 0 0 0 4.25 18h2.5A2.25 2.25 0 0 0 9 15.75v-2.5A2.25 2.25 0 0 0 6.75 11h-2.5zm9-9A2.25 2.25 0 0 0 11 4.25v2.5A2.25 2.25 0 0 0 13.25 9h2.5A2.25 2.25 0 0 0 18 6.75v-2.5A2.25 2.25 0 0 0 15.75 2h-2.5zm0 9A2.25 2.25 0 0 0 11 13.25v2.5A2.25 2.25 0 0 0 13.25 18h2.5A2.25 2.25 0 0 0 18 15.75v-2.5A2.25 2.25 0 0 0 15.75 11h-2.5z" clip-rule="evenodd"/></svg>
         </button>
-        <button id="view-compact" class="btn icon-btn" title="Compact List / Triage View" data-view="compact">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="16" height="16"><path fill-rule="evenodd" d="M2 4.75A.75.75 0 0 1 2.75 4h14.5a.75.75 0 0 1 0 1.5H2.75A.75.75 0 0 1 2 4.75zM2 10a.75.75 0 0 1 .75-.75h14.5a.75.75 0 0 1 0 1.5H2.75A.75.75 0 0 1 2 10zm0 5.25a.75.75 0 0 1 .75-.75h14.5a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1-.75-.75z" clip-rule="evenodd"/></svg>
+        <button id="view-compact" class="btn icon-btn" type="button" title="Compact List / Triage View" aria-label="Compact List View" aria-pressed="false" data-view="compact">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="16" height="16" aria-hidden="true"><path fill-rule="evenodd" d="M2 4.75A.75.75 0 0 1 2.75 4h14.5a.75.75 0 0 1 0 1.5H2.75A.75.75 0 0 1 2 4.75zM2 10a.75.75 0 0 1 .75-.75h14.5a.75.75 0 0 1 0 1.5H2.75A.75.75 0 0 1 2 10zm0 5.25a.75.75 0 0 1 .75-.75h14.5a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1-.75-.75z" clip-rule="evenodd"/></svg>
         </button>
-        <button id="view-swimlane" class="btn icon-btn" title="Group by Channel (Swimlanes)" data-view="swimlane">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="16" height="16"><path fill-rule="evenodd" d="M2 3.75A.75.75 0 0 1 2.75 3h14.5a.75.75 0 0 1 0 1.5H2.75A.75.75 0 0 1 2 3.75zm0 6A.75.75 0 0 1 2.75 9h8.5a.75.75 0 0 1 0 1.5h-8.5A.75.75 0 0 1 2 9.75zm0 6a.75.75 0 0 1 .75-.75h14.5a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1-.75-.75z" clip-rule="evenodd"/></svg>
+        <button id="view-swimlane" class="btn icon-btn" type="button" title="Group by Channel (Swimlanes)" aria-label="Group by Channel Swimlanes" aria-pressed="false" data-view="swimlane">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="16" height="16" aria-hidden="true"><path fill-rule="evenodd" d="M2 3.75A.75.75 0 0 1 2.75 3h14.5a.75.75 0 0 1 0 1.5H2.75A.75.75 0 0 1 2 3.75zm0 6A.75.75 0 0 1 2.75 9h8.5a.75.75 0 0 1 0 1.5h-8.5A.75.75 0 0 1 2 9.75zm0 6a.75.75 0 0 1 .75-.75h14.5a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1-.75-.75z" clip-rule="evenodd"/></svg>
         </button>
       </div>
 
       <!-- Content Format filter -->
-      <select id="f-content" class="dropdown" title="Content Format Filter">
+      <select id="f-content" class="dropdown" title="Content Format Filter" aria-label="Content Format Filter">
         <option value="all">🎬 All Formats</option>
         <option value="no-shorts">🚫 Hide Shorts</option>
         <option value="shorts">⚡ Shorts Only</option>
@@ -72,7 +72,7 @@
       </select>
 
       <!-- Time filter dropdown -->
-      <select id="f-time" class="dropdown" title="Time Filter">
+      <select id="f-time" class="dropdown" title="Time Filter" aria-label="Time Filter">
         <option value="1hour">Last 1 hour</option>
         <option value="6hour">Last 6 hours</option>
         <option value="12hour">Last 12 hours</option>
@@ -84,7 +84,7 @@
       </select>
 
       <!-- Sort dropdown -->
-      <select id="f-sort" class="dropdown" title="Sort Order">
+      <select id="f-sort" class="dropdown" title="Sort Order" aria-label="Sort Order">
         <option value="activity">⚡ Activity</option>
         <option value="new">✨ New Videos</option>
         <option value="views">👁️ Most Viewed</option>
@@ -92,42 +92,42 @@
       </select>
 
       <!-- Hide Watched Toggle Button -->
-      <button id="btn-hw" class="btn-toggle" title="Toggle hide watched videos">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="16" height="16"><path fill-rule="evenodd" d="M3.28 2.22a.75.75 0 0 0-1.06 1.06l14.5 14.5a.75.75 0 1 0 1.06-1.06l-1.745-1.745a10.029 10.029 0 0 0 3.3-4.38 1.651 1.651 0 0 0 0-1.185A10.004 10.004 0 0 0 9.999 3a9.956 9.956 0 0 0-4.744 1.194L3.28 2.22ZM7.752 6.69l1.092 1.092a2.5 2.5 0 0 1 3.374 3.375l1.091 1.091a4 4 0 0 0-5.557-5.558Z" clip-rule="evenodd"/><path d="M10.748 13.93l2.523 2.523a9.987 9.987 0 0 1-3.27.547c-4.258 0-7.894-2.66-9.337-6.41a1.651 1.651 0 0 1 0-1.186A10.007 10.007 0 0 1 2.839 6.02L6.07 9.252a4 4 0 0 0 4.678 4.678Z"/></svg>
+      <button id="btn-hw" class="btn-toggle" type="button" title="Toggle hide watched videos" aria-pressed="false">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="16" height="16" aria-hidden="true"><path fill-rule="evenodd" d="M3.28 2.22a.75.75 0 0 0-1.06 1.06l14.5 14.5a.75.75 0 1 0 1.06-1.06l-1.745-1.745a10.029 10.029 0 0 0 3.3-4.38 1.651 1.651 0 0 0 0-1.185A10.004 10.004 0 0 0 9.999 3a9.956 9.956 0 0 0-4.744 1.194L3.28 2.22ZM7.752 6.69l1.092 1.092a2.5 2.5 0 0 1 3.374 3.375l1.091 1.091a4 4 0 0 0-5.557-5.558Z" clip-rule="evenodd"/><path d="M10.748 13.93l2.523 2.523a9.987 9.987 0 0 1-3.27.547c-4.258 0-7.894-2.66-9.337-6.41a1.651 1.651 0 0 1 0-1.186A10.007 10.007 0 0 1 2.839 6.02L6.07 9.252a4 4 0 0 0 4.678 4.678Z"/></svg>
         <span>Hide Watched</span>
       </button>
 
       <!-- Check Now Button -->
-      <button id="btn-check" class="btn primary" title="Check for new videos now">
-        <svg class="icon-check" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M16.03 4.47a.75.75 0 0 1 0 1.06l-6.5 6.5a.75.75 0 0 1-1.06 0l-3.5-3.5a.75.75 0 0 1 1.06-1.06L9 10.94l6.03-5.97a.75.75 0 0 1 .94.06Z" clip-rule="evenodd"/></svg>
-        <svg class="icon-loader" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M15.312 11.312a.75.75 0 0 1 0-1.062l1.98-1.98a.75.75 0 0 1 1.06 0V3.75a.75.75 0 0 1-1.5 0v-.379l-1.98 1.98a.75.75 0 0 1-1.06 0ZM4.688 8.688a.75.75 0 0 1 0 1.062l-1.98 1.98a.75.75 0 0 1-1.06 0V16.25a.75.75 0 0 1 1.5 0v.379l1.98-1.98a.75.75 0 0 1 1.06 0ZM11.312 4.688a.75.75 0 0 1 1.062 0l1.98 1.98a.75.75 0 0 1 0 1.06V11.25a.75.75 0 0 1-1.5 0v.379l-1.98-1.98a.75.75 0 0 1 0-1.062ZM8.688 15.312a.75.75 0 0 1-1.062 0l-1.98-1.98a.75.75 0 0 1 0-1.06V8.75a.75.75 0 0 1 1.5 0v-.379l1.98 1.98a.75.75 0 0 1 0 1.062Z" clip-rule="evenodd"/></svg>
+      <button id="btn-check" class="btn primary" type="button" title="Check for new videos now">
+        <svg class="icon-check" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M16.03 4.47a.75.75 0 0 1 0 1.06l-6.5 6.5a.75.75 0 0 1-1.06 0l-3.5-3.5a.75.75 0 0 1 1.06-1.06L9 10.94l6.03-5.97a.75.75 0 0 1 .94.06Z" clip-rule="evenodd"/></svg>
+        <svg class="icon-loader" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M15.312 11.312a.75.75 0 0 1 0-1.062l1.98-1.98a.75.75 0 0 1 1.06 0V3.75a.75.75 0 0 1-1.5 0v-.379l-1.98 1.98a.75.75 0 0 1-1.06 0ZM4.688 8.688a.75.75 0 0 1 0 1.062l-1.98 1.98a.75.75 0 0 1-1.06 0V16.25a.75.75 0 0 1 1.5 0v.379l1.98-1.98a.75.75 0 0 1 1.06 0ZM11.312 4.688a.75.75 0 0 1 1.062 0l1.98 1.98a.75.75 0 0 1 0 1.06V11.25a.75.75 0 0 1-1.5 0v.379l-1.98-1.98a.75.75 0 0 1 0-1.062ZM8.688 15.312a.75.75 0 0 1-1.062 0l-1.98-1.98a.75.75 0 0 1 0-1.06V8.75a.75.75 0 0 1 1.5 0v-.379l1.98 1.98a.75.75 0 0 1 0 1.062Z" clip-rule="evenodd"/></svg>
         <span>Check Now</span>
       </button>
 
       <!-- Settings Button -->
-      <button id="btn-settings" class="btn icon-btn" title="Settings">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 20 20" fill="currentColor"><path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 0 1-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 0 1 .947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 0 1 2.287.947c.379 1.561 2.6 1.561 2.978 0a1.532 1.532 0 0 1 2.287-.947c1.372.836 2.942-.734 2.106-2.106a1.532 1.532 0 0 1-.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 0 1-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 0 1-2.287-.947ZM10 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" clip-rule="evenodd"/></svg>
+      <button id="btn-settings" class="btn icon-btn" type="button" title="Settings" aria-label="Settings">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 0 1-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 0 1 .947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 0 1 2.287.947c.379 1.561 2.6 1.561 2.978 0a1.532 1.532 0 0 1 2.287-.947c1.372.836 2.942-.734 2.106-2.106a1.532 1.532 0 0 1-.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 0 1-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 0 1-2.287-.947ZM10 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" clip-rule="evenodd"/></svg>
       </button>
     </div>
   </header>
 
   <!-- Filter chips (Channels) -->
-  <nav class="chip-bar" id="chip-bar">
+  <nav class="chip-bar" id="chip-bar" aria-label="Channel filters">
     <div class="chip-scroll" id="chip-scroll"></div>
   </nav>
 
   <!-- Stats bar -->
-  <div class="s-bar" id="s-bar">
+  <div class="s-bar" id="s-bar" aria-live="polite">
     <div class="s-item">
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M3 4a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H3z"/></svg>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M3 4a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H3z"/></svg>
       Channels: <strong id="s-ch">0</strong>
     </div>
     <div class="s-item">
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm.75-11.25a.75.75 0 0 0-1.5 0v2.5h-2.5a.75.75 0 0 0 0 1.5h2.5v2.5a.75.75 0 0 0 1.5 0v-2.5h2.5a.75.75 0 0 0 0-1.5h-2.5v-2.5Z" clip-rule="evenodd"/></svg>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm.75-11.25a.75.75 0 0 0-1.5 0v2.5h-2.5a.75.75 0 0 0 0 1.5h2.5v2.5a.75.75 0 0 0 1.5 0v-2.5h2.5a.75.75 0 0 0 0-1.5h-2.5v-2.5Z" clip-rule="evenodd"/></svg>
       New: <strong id="s-new">0</strong>
     </div>
     <div class="s-item">
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M10 3a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM10 8.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM11.5 15.5a1.5 1.5 0 1 0-3 0 1.5 1.5 0 0 0 3 0Z"/></svg>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 3a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM10 8.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM11.5 15.5a1.5 1.5 0 1 0-3 0 1.5 1.5 0 0 0 3 0Z"/></svg>
       Total: <strong id="s-total">0</strong>
     </div>
     <div class="s-item s-status">
@@ -137,12 +137,12 @@
   </div>
 
   <!-- Settings panel overlay -->
-  <div class="settings-overlay hidden" id="settings-overlay">
+  <div class="settings-overlay hidden" id="settings-overlay" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
     <div class="settings-backdrop" id="settings-backdrop"></div>
     <div class="settings-modal">
       <div class="settings-header">
-        <h2>Settings</h2>
-        <button class="close-btn" id="close-settings">&times;</button>
+        <h2 id="settings-modal-title">Settings</h2>
+        <button class="close-btn" id="close-settings" type="button" aria-label="Close settings">&times;</button>
       </div>
       <div class="settings-body">
         <div class="set-i">
@@ -180,8 +180,8 @@
         <div class="set-i">
           <label>Actions:</label>
           <div style="display:flex;gap:8px;">
-            <button id="btn-cw" class="btn warning">Clear Watched</button>
-            <button id="btn-cd" class="btn">Clear Cache</button>
+            <button id="btn-cw" class="btn warning" type="button">Clear Watched</button>
+            <button id="btn-cd" class="btn" type="button">Clear Cache</button>
           </div>
         </div>
       </div>
@@ -189,38 +189,38 @@
   </div>
 
   <!-- In-Feed Video Player Modal -->
-  <div class="settings-overlay hidden" id="player-modal">
+  <div class="settings-overlay hidden" id="player-modal" role="dialog" aria-modal="true" aria-labelledby="player-title">
     <div class="settings-backdrop" id="player-backdrop"></div>
     <div class="player-container">
       <div class="player-header">
         <h3 id="player-title" class="player-title">Playing Video</h3>
         <div class="player-actions">
-          <button id="player-pip" class="btn icon-btn" title="Open in Document Picture-in-Picture">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="16" height="16"><path fill-rule="evenodd" d="M1 4.25A2.25 2.25 0 0 1 3.25 2h13.5A2.25 2.25 0 0 1 19 4.25v11.5A2.25 2.25 0 0 1 16.75 18H3.25A2.25 2.25 0 0 1 1 15.75V4.25zm11 5.5A1.75 1.75 0 0 1 13.75 8h3.5A1.75 1.75 0 0 1 19 9.75v4.5A1.75 1.75 0 0 1 17.25 16h-3.5A1.75 1.75 0 0 1 12 14.25v-4.5z" clip-rule="evenodd"/></svg>
+          <button id="player-pip" class="btn icon-btn" type="button" title="Open in Document Picture-in-Picture" aria-label="Open in Document Picture-in-Picture">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="16" height="16" aria-hidden="true"><path fill-rule="evenodd" d="M1 4.25A2.25 2.25 0 0 1 3.25 2h13.5A2.25 2.25 0 0 1 19 4.25v11.5A2.25 2.25 0 0 1 16.75 18H3.25A2.25 2.25 0 0 1 1 15.75V4.25zm11 5.5A1.75 1.75 0 0 1 13.75 8h3.5A1.75 1.75 0 0 1 19 9.75v4.5A1.75 1.75 0 0 1 17.25 16h-3.5A1.75 1.75 0 0 1 12 14.25v-4.5z" clip-rule="evenodd"/></svg>
           </button>
-          <button id="player-open-tab" class="btn icon-btn" title="Open on YouTube in new tab">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="16" height="16"><path fill-rule="evenodd" d="M4.25 5.5a.75.75 0 0 0-.75.75v8.5c0 .414.336.75.75.75h8.5a.75.75 0 0 0 .75-.75v-4a.75.75 0 0 1 1.5 0v4A2.25 2.25 0 0 1 12.75 17h-8.5A2.25 2.25 0 0 1 2 14.75v-8.5A2.25 2.25 0 0 1 4.25 4h5a.75.75 0 0 1 0 1.5h-5Zm7.25-2a.75.75 0 0 1 .75-.75h4.5a.75.75 0 0 1 .75.75v4.5a.75.75 0 0 1-1.5 0V5.56l-5.72 5.72a.75.75 0 1 1-1.06-1.06l5.72-5.72H12.25a.75.75 0 0 1-.75-.75Z" clip-rule="evenodd"/></svg>
+          <button id="player-open-tab" class="btn icon-btn" type="button" title="Open on YouTube in new tab" aria-label="Open on YouTube in new tab">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="16" height="16" aria-hidden="true"><path fill-rule="evenodd" d="M4.25 5.5a.75.75 0 0 0-.75.75v8.5c0 .414.336.75.75.75h8.5a.75.75 0 0 0 .75-.75v-4a.75.75 0 0 1 1.5 0v4A2.25 2.25 0 0 1 12.75 17h-8.5A2.25 2.25 0 0 1 2 14.75v-8.5A2.25 2.25 0 0 1 4.25 4h5a.75.75 0 0 1 0 1.5h-5Zm7.25-2a.75.75 0 0 1 .75-.75h4.5a.75.75 0 0 1 .75.75v4.5a.75.75 0 0 1-1.5 0V5.56l-5.72 5.72a.75.75 0 1 1-1.06-1.06l5.72-5.72H12.25a.75.75 0 0 1-.75-.75Z" clip-rule="evenodd"/></svg>
           </button>
-          <button class="close-btn" id="close-player">&times;</button>
+          <button class="close-btn" id="close-player" type="button" aria-label="Close player">&times;</button>
         </div>
       </div>
       <div class="player-iframe-wrapper">
-        <iframe id="player-iframe" src="" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+        <iframe id="player-iframe" src="about:blank" title="YouTube Video Player" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
       </div>
     </div>
   </div>
 
   <!-- On-Device AI Video Summarizer Modal -->
-  <div class="settings-overlay hidden" id="ai-modal">
+  <div class="settings-overlay hidden" id="ai-modal" role="dialog" aria-modal="true" aria-labelledby="ai-modal-title">
     <div class="settings-backdrop" id="ai-backdrop"></div>
     <div class="ai-modal-box">
       <div class="ai-modal-header">
         <div class="ai-modal-title-wrap">
-          <span class="ai-sparkle">✨</span>
-          <h2>AI Video Summary</h2>
+          <span class="ai-sparkle" aria-hidden="true">✨</span>
+          <h2 id="ai-modal-title">AI Video Summary</h2>
           <span class="ai-model-tag">On-Device Nano</span>
         </div>
-        <button class="close-btn" id="close-ai">&times;</button>
+        <button class="close-btn" id="close-ai" type="button" aria-label="Close AI summary">&times;</button>
       </div>
       <div class="ai-modal-body">
         <div class="ai-video-preview" id="ai-video-preview"></div>
@@ -231,6 +231,7 @@
             <div class="ai-shimmer-line medium"></div>
             <p class="ai-loader-text">Analyzing transcript on-device with Chrome AI...</p>
           </div>
+          <div class="ai-error hidden" id="ai-error" role="alert"></div>
           <div class="ai-result hidden" id="ai-result">
             <div class="ai-summary-card">
               <h4>Core Thesis</h4>
@@ -244,8 +245,8 @@
         </div>
       </div>
       <div class="ai-modal-footer">
-        <button id="ai-copy-btn" class="btn" style="display:none;">📋 Copy Summary</button>
-        <button id="ai-play-btn" class="btn primary">▶ Play Video</button>
+        <button id="ai-copy-btn" class="btn" type="button" style="display:none;">📋 Copy Summary</button>
+        <button id="ai-play-btn" class="btn primary" type="button">▶ Play Video</button>
       </div>
     </div>
   </div>
