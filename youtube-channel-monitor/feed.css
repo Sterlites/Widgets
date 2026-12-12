@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Inter:wght@400;500;600;700&display=swap');
-
 /* ===== Variables ===== */
 :root {
   --font-sans: 'Roboto', 'Inter', system-ui, -apple-system, sans-serif;
@@ -185,6 +183,20 @@ body {
 .dropdown:hover, .btn:hover:not(:disabled) {
   background-color: var(--bg-interactive);
 }
+.btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.nav-tab:focus-visible,
+.chip:focus-visible,
+.btn:focus-visible,
+.btn-toggle:focus-visible,
+.close-btn:focus-visible,
+.card-action:focus-visible,
+.swimlane-title:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
 
 .btn {
   display: inline-flex;
@@ -335,6 +347,7 @@ body {
   border-radius: 8px;
   padding: 6px 12px;
   gap: 14px;
+  min-width: 0;
 }
 .feed.view-compact .card:hover {
   background: var(--bg-tertiary);
@@ -349,6 +362,7 @@ body {
 .feed.view-compact .card-meta {
   padding: 0;
   flex: 1;
+  min-width: 0;
   align-items: center;
   gap: 12px;
 }
@@ -362,21 +376,25 @@ body {
   align-items: center;
   gap: 16px;
   flex: 1;
+  min-width: 0;
 }
 .feed.view-compact .card-title {
   font-size: 13px;
   margin-bottom: 0;
   flex: 2;
+  min-width: 0;
   -webkit-line-clamp: 1;
   line-clamp: 1;
 }
 .feed.view-compact .card-channel {
   flex: 1;
+  min-width: 0;
   margin-bottom: 0;
   max-width: 180px;
 }
 .feed.view-compact .card-stats {
   flex: 1;
+  min-width: 0;
   max-width: 180px;
 }
 .feed.view-compact .card-actions {
@@ -385,6 +403,7 @@ body {
   transform: none;
   flex-direction: row;
   gap: 4px;
+  flex-shrink: 0;
 }
 .feed.view-compact .card-action {
   width: 28px;
@@ -392,7 +411,6 @@ body {
   background: var(--bg-interactive);
 }
 .feed.view-compact .card-action svg { width: 14px; height: 14px; }
-.feed.view-compact .card-play-btn { display: none; }
 
 /* 3. Swimlane View (Channel Shelves) */
 .feed.view-swimlane {
@@ -434,7 +452,7 @@ body {
   display: flex;
   gap: 14px;
   overflow-x: auto;
-  padding-bottom: 10px;
+  padding: 6px 4px 12px;
   scroll-behavior: smooth;
 }
 .swimlane-row .card {
@@ -493,6 +511,7 @@ body {
   background: var(--bg-tertiary);
 }
 .card-thumb img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -544,7 +563,7 @@ body {
   opacity: 1;
   transform: translateX(0);
 }
-.card:hover .card-badge.new-badge { opacity: 0; }
+.card:hover .card-badge.new-badge, .card:focus-within .card-badge.new-badge { opacity: 0; }
 
 .card-action {
   width: 32px;
@@ -561,6 +580,7 @@ body {
   backdrop-filter: blur(4px);
 }
 .card-action:hover { background: rgba(0, 0, 0, 0.95); transform: scale(1.1); }
+.card-action:disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
 .card-action.is-active { background: var(--accent-primary); }
 .card-action.ai-action {
   background: linear-gradient(135deg, #7c3aed, #db2777);
@@ -656,6 +676,7 @@ body {
 /* Empty state */
 .empty-state {
   grid-column: 1 / -1;
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -666,6 +687,8 @@ body {
 .empty-icon { font-size: 50px; margin-bottom: 16px; }
 .empty-state h2 { font-size: 18px; margin-bottom: 8px; }
 .empty-state p { font-size: 13px; color: var(--text-secondary); max-width: 420px; line-height: 1.5; }
+
+.hidden { display: none !important; }
 
 /* Settings Modal */
 .settings-overlay {
@@ -682,10 +705,11 @@ body {
   position: relative;
   width: 420px;
   max-width: 90vw;
+  max-height: 90vh;
+  overflow-y: auto;
   background: var(--bg-secondary);
   border: 1px solid var(--border-color);
   border-radius: 12px;
-  overflow: hidden;
   box-shadow: 0 16px 40px var(--shadow-color);
 }
 .settings-header {
@@ -728,8 +752,8 @@ body {
 /* Player Modal */
 .player-container {
   position: relative;
-  width: 900px;
-  max-width: 94vw;
+  width: min(900px, 94vw, calc((92vh - 52px) * 16 / 9));
+  max-height: 92vh;
   background: #000;
   border: 1px solid var(--border-color);
   border-radius: 12px;
@@ -777,6 +801,7 @@ body {
   position: relative;
   width: 580px;
   max-width: 92vw;
+  max-height: 92vh;
   background: var(--bg-secondary);
   border: 1px solid #7c3aed;
   border-radius: 16px;
@@ -835,16 +860,23 @@ body {
   align-items: center;
 }
 .ai-video-preview img {
+  display: block;
   width: 90px;
   aspect-ratio: 16 / 9;
   border-radius: 6px;
   object-fit: cover;
+  flex-shrink: 0;
+}
+.ai-preview-meta {
+  flex: 1;
+  min-width: 0;
 }
 .ai-preview-meta h3 {
   font-size: 13px;
   font-weight: 600;
   line-height: 1.3;
   margin-bottom: 4px;
+  word-break: break-word;
 }
 .ai-preview-meta span {
   font-size: 11px;
@@ -873,6 +905,16 @@ body {
   text-align: center;
   margin-top: 8px;
   font-style: italic;
+}
+
+.ai-error {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  color: #fca5a5;
+  font-size: 13px;
+  line-height: 1.45;
 }
 
 /* AI Summary Cards */
@@ -948,7 +990,19 @@ body {
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes slideUp { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
-@media (max-width: 900px) {
-  .topbar { flex-wrap: wrap; height: auto; padding: 10px; gap: 10px; }
+@media (max-width: 1340px) {
+  .topbar { flex-wrap: wrap; height: auto; padding: 10px 16px; gap: 10px; }
   .topbar-center { order: 3; max-width: 100%; flex: 1 1 100%; }
+  .topbar-right { flex-wrap: wrap; }
+  .chip-bar { position: static; }
+}
+
+@media (max-width: 760px) {
+  .topbar-left { flex-wrap: wrap; gap: 10px; }
+  .nav-tabs { flex-wrap: wrap; }
+  .feed { padding: 14px 12px; }
+  .feed.view-compact .card-info { flex-wrap: wrap; gap: 4px 12px; }
+  .feed.view-compact .card-title { flex: 1 1 100%; }
+  .feed.view-compact .card-channel,
+  .feed.view-compact .card-stats { max-width: none; }
 }

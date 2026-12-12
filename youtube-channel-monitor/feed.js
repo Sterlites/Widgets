@@ -22,6 +22,15 @@ const TIME_MS = {
   '1year': 31536e6,
 };
 
+const VALID_SETTINGS = {
+  timeFilter: new Set(['1hour', '6hour', '12hour', '1day', '1week', '1month', 'sincelastvisit', 'all']),
+  contentFilter: new Set(['all', 'no-shorts', 'shorts', 'quick', 'standard', 'long', 'live']),
+  feedSort: new Set(['activity', 'new', 'views', 'name']),
+  feedViewMode: new Set(['grid', 'compact', 'swimlane']),
+  checkInterval: new Set([15, 30, 60]),
+  autoOpen: new Set(['current', 'new', 'background', 'modal']),
+};
+
 class FeedApp {
   constructor() {
     this.view = 'channels'; // 'channels' | 'watchLater' | 'watched'
@@ -53,6 +62,11 @@ class FeedApp {
     // Active modals state
     this.currentPlayingVideo = null;
     this.currentAIVideo = null;
+    this.dataLoadSeq = 0;
+    this.aiRequestId = 0;
+    this.statusInterval = null;
+    this.lastModalOpener = null;
+    this.aiLoaderDefaultHTML = '';
 
     this.init();
   }
@@ -61,6 +75,7 @@ class FeedApp {
 
   async init() {
     this.cacheDOM();
+    this.aiLoaderDefaultHTML = this.D.aiLoader?.innerHTML || '';
     this.showSkeletons();
     await this.loadSettings();
     await this.loadData();
@@ -71,6 +86,14 @@ class FeedApp {
     this.populateFolderSuggestions();
     this.updateUI();
     this.updateStatus();
+    this.statusInterval = setInterval(() => {
+      if (!this.checking) this.updateStatus();
+    }, 30000);
+    window.addEventListener('beforeunload', () => {
+      clearInterval(this.statusInterval);
+      clearTimeout(this.searchDebounce);
+      this.observer?.disconnect();
+    });
   }
 
   cacheDOM() {
@@ -133,6 +156,7 @@ class FeedApp {
       closeAi: $('close-ai'),
       aiVideoPreview: $('ai-video-preview'),
       aiLoader: $('ai-loader'),
+      aiError: $('ai-error'),
       aiResult: $('ai-result'),
       aiCoreTakeaway: $('ai-core-takeaway'),
       aiBullets: $('ai-bullets'),
@@ -143,23 +167,59 @@ class FeedApp {
     };
   }
 
+  // ─── Security & Validation Helpers ─────────────────────────
+
+  isValidVideoId(id) {
+    return typeof id === 'string' && /^[a-zA-Z0-9_-]{6,20}$/.test(id);
+  }
+
+  safeUrl(url) {
+    if (typeof url !== 'string' || !url.trim()) return '';
+    try {
+      const parsed = new URL(url.trim());
+      return (parsed.protocol === 'https:' || parsed.protocol === 'http:') ? parsed.href : '';
+    } catch {
+      return '';
+    }
+  }
+
+  safeThumbUrl(url, videoId) {
+    const clean = this.safeUrl(url);
+    if (clean) return clean;
+    return this.isValidVideoId(videoId)
+      ? `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`
+      : '';
+  }
+
+  assertSendSuccess(res, fallbackMsg = 'Request failed') {
+    if (res && res.success === false) {
+      throw new Error(res.error || fallbackMsg);
+    }
+  }
+
   // ─── Data Loading ──────────────────────────────────────────
 
   async loadSettings() {
-    const r = await chrome.storage.sync.get([
-      'timeFilter', 'contentFilter', 'hideWatched', 'checkInterval',
-      'autoOpen', 'notifications', 'feedSort', 'feedViewMode', 'bookmarkFolder'
-    ]);
-    this.timeFilter = r.timeFilter || '1month';
-    this.contentFilter = r.contentFilter || 'all';
+    let r = {};
+    try {
+      r = await chrome.storage.sync.get([
+        'timeFilter', 'contentFilter', 'hideWatched', 'checkInterval',
+        'autoOpen', 'notifications', 'feedSort', 'feedViewMode', 'bookmarkFolder'
+      ]);
+    } catch (e) {
+      console.warn('Failed to load settings:', e);
+    }
+    this.timeFilter = VALID_SETTINGS.timeFilter.has(r.timeFilter) ? r.timeFilter : '1month';
+    this.contentFilter = VALID_SETTINGS.contentFilter.has(r.contentFilter) ? r.contentFilter : 'all';
     this.hideWatched = !!r.hideWatched;
-    this.sortMode = r.feedSort || 'activity';
-    this.viewMode = r.feedViewMode || 'grid';
-    this.bookmarkFolder = r.bookmarkFolder || 'Vid';
+    this.sortMode = VALID_SETTINGS.feedSort.has(r.feedSort) ? r.feedSort : 'activity';
+    this.viewMode = VALID_SETTINGS.feedViewMode.has(r.feedViewMode) ? r.feedViewMode : 'grid';
+    this.bookmarkFolder = (typeof r.bookmarkFolder === 'string' && r.bookmarkFolder.trim()) ? r.bookmarkFolder.trim() : 'Vid';
 
+    const interval = Number(r.checkInterval);
     this.set = {
-      checkInterval: r.checkInterval || 15,
-      autoOpen: r.autoOpen || 'current',
+      checkInterval: VALID_SETTINGS.checkInterval.has(interval) ? interval : 15,
+      autoOpen: VALID_SETTINGS.autoOpen.has(r.autoOpen) ? r.autoOpen : 'current',
       notifications: !!r.notifications,
     };
 
@@ -168,7 +228,8 @@ class FeedApp {
     if (this.D.fContent) this.D.fContent.value = this.contentFilter;
     this.D.fSort.value = this.sortMode;
     this.D.btnHw.classList.toggle('active', this.hideWatched);
-    this.D.setInt.value = this.set.checkInterval;
+    this.D.btnHw.setAttribute('aria-pressed', String(this.hideWatched));
+    this.D.setInt.value = String(this.set.checkInterval);
     this.D.setOpen.value = this.set.autoOpen;
     this.D.setHw.checked = this.hideWatched;
     this.D.setNotif.checked = this.set.notifications;
@@ -178,17 +239,33 @@ class FeedApp {
   }
 
   async loadData() {
-    const [local, wlRes, wvRes] = await Promise.all([
-      chrome.storage.local.get(['channelResults', 'lastManualCheck', 'watchedVideos', 'watchLaterVideos']),
-      chrome.runtime.sendMessage({ action: 'getWatchLater' }).catch(() => null),
-      chrome.runtime.sendMessage({ action: 'getWatchedVideos' }).catch(() => null),
-    ]);
+    const seq = ++this.dataLoadSeq;
+    let local = {};
+    let wlRes = null;
+    let wvRes = null;
+    try {
+      [local, wlRes, wvRes] = await Promise.all([
+        chrome.storage.local.get(['channelResults', 'lastManualCheck', 'watchedVideos', 'watchLaterVideos']).catch(() => ({})),
+        chrome.runtime.sendMessage({ action: 'getWatchLater' }).catch(() => null),
+        chrome.runtime.sendMessage({ action: 'getWatchedVideos' }).catch(() => null),
+      ]);
+    } catch (e) {
+      console.warn('Failed to load feed data:', e);
+    }
 
-    this.channelResults = local.channelResults || [];
-    this.lastManualCheck = local.lastManualCheck || (Date.now() - 864e5);
-    this.watchLaterList = wlRes?.success ? wlRes.list : (local.watchLaterVideos || []);
+    if (seq !== this.dataLoadSeq) return;
+
+    this.channelResults = Array.isArray(local.channelResults) ? local.channelResults : [];
+    this.lastManualCheck = (typeof local.lastManualCheck === 'number' && Number.isFinite(local.lastManualCheck))
+      ? local.lastManualCheck
+      : (Date.now() - 864e5);
+
+    const rawWl = wlRes?.success ? wlRes.list : local.watchLaterVideos;
+    this.watchLaterList = Array.isArray(rawWl) ? rawWl.filter(v => v && v.id) : [];
     this.watchLaterMap = new Map(this.watchLaterList.map(v => [v.id, v]));
-    this.watchedVideos = wvRes?.success ? wvRes.watchedVideos : (local.watchedVideos || {});
+
+    const rawWv = wvRes?.success ? wvRes.watchedVideos : local.watchedVideos;
+    this.watchedVideos = (rawWv && typeof rawWv === 'object' && !Array.isArray(rawWv)) ? rawWv : {};
 
     this.aggregateChannelVideos();
 
@@ -199,22 +276,29 @@ class FeedApp {
   aggregateChannelVideos() {
     const videoMap = new Map();
     for (const ch of this.channelResults) {
-      if (ch.error) continue;
+      if (!ch || ch.error) continue;
       const channelTitle = ch.channelTitle || 'Unknown';
-      const channelUrl = ch.channelUrl || '';
+      const channelUrl = this.safeUrl(ch.channelUrl);
       this.assignColor(channelTitle);
+      const newIds = new Set(
+        (Array.isArray(ch.newVideos) ? ch.newVideos : []).map(nv => nv?.id).filter(Boolean)
+      );
 
-      for (const v of (ch.totalVideos || [])) {
-        if (!videoMap.has(v.id)) {
-          const accurateTS = v.published ? this.parsePT(v.published, v.discoveredAt || Date.now()) : v.pubTS;
-          videoMap.set(v.id, {
-            ...v,
-            pubTS: accurateTS || v.pubTS,
-            channelTitle,
-            channelUrl,
-            isNew: (ch.newVideos || []).some(nv => nv.id === v.id),
-          });
-        }
+      for (const v of (Array.isArray(ch.totalVideos) ? ch.totalVideos : [])) {
+        if (!v || !v.id || videoMap.has(v.id)) continue;
+        const hasValidPubTS = typeof v.pubTS === 'number' && Number.isFinite(v.pubTS) && v.pubTS > 0;
+        const pubTS = hasValidPubTS
+          ? v.pubTS
+          : this.parsePT(v.published, v.discoveredAt || Date.now());
+        videoMap.set(v.id, {
+          ...v,
+          pubTS,
+          url: this.safeUrl(v.url) || (this.isValidVideoId(v.id) ? `https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}` : ''),
+          thumbnail: this.safeThumbUrl(v.thumbnail, v.id),
+          channelTitle,
+          channelUrl,
+          isNew: newIds.has(v.id),
+        });
       }
     }
     this.allChannelVideos = [...videoMap.values()];
@@ -229,13 +313,12 @@ class FeedApp {
   }
 
   parsePT(tx, baseTime = Date.now()) {
-    if (!tx) return baseTime - 864e5;
+    if (!tx || typeof tx !== 'string') return baseTime - 864e5;
     const s = tx.toLowerCase().trim();
-    if (s.includes('now') || s.includes('moment') || s.includes('live')) return baseTime;
-    if (s.includes('yesterday')) return baseTime - 864e5;
-    const m = s.match(/(\d+)\s*(second|sec|minute|min|hour|hr|day|d|week|wk|month|mo|year|yr)s?\b/i);
+    const m = s.match(/\b(\d+|an?)\s+(second|sec|minute|min|hour|hr|day|d|week|wk|month|mo|year|yr)s?\b/i)
+      || s.match(/(\d+)\s*(second|sec|minute|min|hour|hr|day|d|week|wk|month|mo|year|yr)s?\b/i);
     if (m) {
-      const amt = parseInt(m[1], 10);
+      const amt = /^a/i.test(m[1]) ? 1 : parseInt(m[1], 10);
       const u = m[2].toLowerCase();
       let mult = 864e5;
       if (u.startsWith('sec')) mult = 1e3;
@@ -247,11 +330,17 @@ class FeedApp {
       else if (u.startsWith('y')) mult = 31536e6;
       return baseTime - amt * mult;
     }
+    if (/\b(just now|now|moment|live)\b/.test(s)) return baseTime;
+    if (/\byesterday\b/.test(s)) return baseTime - 864e5;
+    if (/[\/,\-]|^[a-z]{3,}\s+\d/i.test(tx.trim())) {
+      const parsedDate = Date.parse(tx);
+      if (!Number.isNaN(parsedDate)) return parsedDate;
+    }
     return baseTime - 864e5;
   }
 
   parseDurationSeconds(durStr) {
-    if (!durStr) return 0;
+    if (typeof durStr !== 'string' || !durStr.trim()) return 0;
     const parts = durStr.trim().split(':').map(Number);
     if (parts.some(isNaN)) return 0;
     if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
@@ -267,14 +356,63 @@ class FeedApp {
     return Date.now() - (TIME_MS[this.timeFilter] || TIME_MS['1month']);
   }
 
+  matchesContentFilter(v) {
+    if (this.contentFilter === 'all') return true;
+    const durSec = this.parseDurationSeconds(v.duration);
+    const isShort = !!v.isShort || (durSec > 0 && durSec < 60);
+    switch (this.contentFilter) {
+      case 'no-shorts':
+        return !isShort;
+      case 'shorts':
+        return isShort;
+      case 'quick':
+        return durSec > 0 && durSec < 300;
+      case 'standard':
+        return durSec >= 300 && durSec <= 1200;
+      case 'long':
+        return durSec > 1200;
+      case 'live':
+        return !!v.isLive;
+      default:
+        return true;
+    }
+  }
+
+  sortVideos(vids, tsKey = 'pubTS') {
+    switch (this.sortMode) {
+      case 'activity':
+        vids.sort((a, b) => (b[tsKey] || b.pubTS || 0) - (a[tsKey] || a.pubTS || 0));
+        break;
+      case 'new':
+        vids.sort((a, b) => (b.isNew ? 1 : 0) - (a.isNew ? 1 : 0) || (b[tsKey] || b.pubTS || 0) - (a[tsKey] || a.pubTS || 0));
+        break;
+      case 'views':
+        vids.sort((a, b) => (b.viewCountNum || 0) - (a.viewCountNum || 0) || (b[tsKey] || 0) - (a[tsKey] || 0));
+        break;
+      case 'name':
+        vids.sort((a, b) => (a.channelTitle || '').localeCompare(b.channelTitle || '') || (a.title || '').localeCompare(b.title || '') || (b[tsKey] || 0) - (a[tsKey] || 0));
+        break;
+    }
+    return vids;
+  }
+
   applyFilters() {
     if (this.view === 'watchLater') {
-      let list = [...this.watchLaterList];
+      const vMap = new Map(this.allChannelVideos.map(v => [v.id, v]));
+      let list = this.watchLaterList.map(v => {
+        const meta = vMap.get(v.id);
+        const merged = meta ? { ...v, ...meta, addedAt: v.addedAt } : { ...v };
+        return {
+          ...merged,
+          url: this.safeUrl(merged.url) || (this.isValidVideoId(v.id) ? `https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}` : ''),
+          thumbnail: this.safeThumbUrl(merged.thumbnail, v.id),
+        };
+      });
       if (this.searchQuery) {
         const q = this.searchQuery.toLowerCase();
         list = list.filter(v => (v.title || '').toLowerCase().includes(q) || (v.channelTitle || '').toLowerCase().includes(q));
       }
-      this.filteredVideos = list;
+      this.filteredVideos = this.sortVideos(list, 'addedAt');
       return;
     }
 
@@ -282,14 +420,21 @@ class FeedApp {
       const ids = Object.keys(this.watchedVideos);
       const vMap = new Map(this.allChannelVideos.map(v => [v.id, v]));
       let list = ids.map(id => {
-        const item = vMap.get(id);
-        if (item) return { ...item, watchedAt: this.watchedVideos[id] };
+        const item = vMap.get(id) || this.watchLaterMap.get(id);
+        if (item) {
+          return {
+            ...item,
+            url: this.safeUrl(item.url) || (this.isValidVideoId(id) ? `https://www.youtube.com/watch?v=${encodeURIComponent(id)}` : ''),
+            thumbnail: this.safeThumbUrl(item.thumbnail, id),
+            watchedAt: this.watchedVideos[id] || 0
+          };
+        }
         return {
           id,
           title: id,
-          url: `https://www.youtube.com/watch?v=${id}`,
+          url: this.isValidVideoId(id) ? `https://www.youtube.com/watch?v=${encodeURIComponent(id)}` : '',
           channelTitle: '',
-          thumbnail: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+          thumbnail: this.safeThumbUrl('', id),
           watchedAt: this.watchedVideos[id] || 0
         };
       });
@@ -297,8 +442,7 @@ class FeedApp {
         const q = this.searchQuery.toLowerCase();
         list = list.filter(v => (v.title || '').toLowerCase().includes(q) || (v.channelTitle || '').toLowerCase().includes(q));
       }
-      list.sort((a, b) => (b.watchedAt || 0) - (a.watchedAt || 0));
-      this.filteredVideos = list;
+      this.filteredVideos = this.sortVideos(list, 'watchedAt');
       return;
     }
 
@@ -313,26 +457,7 @@ class FeedApp {
 
     // Format / Duration Filter
     if (this.contentFilter !== 'all') {
-      vids = vids.filter(v => {
-        const durSec = this.parseDurationSeconds(v.duration);
-        const isShort = v.isShort || (durSec > 0 && durSec < 60 && !v.duration.includes(':'));
-        switch (this.contentFilter) {
-          case 'no-shorts':
-            return !v.isShort && durSec >= 60;
-          case 'shorts':
-            return isShort;
-          case 'quick':
-            return durSec > 0 && durSec < 300;
-          case 'standard':
-            return durSec >= 300 && durSec <= 1200;
-          case 'long':
-            return durSec > 1200;
-          case 'live':
-            return !!v.isLive;
-          default:
-            return true;
-        }
-      });
+      vids = vids.filter(v => this.matchesContentFilter(v));
     }
 
     // Channel chip filter
@@ -351,35 +476,25 @@ class FeedApp {
       );
     }
 
-    // Sort
-    switch (this.sortMode) {
-      case 'activity':
-        vids.sort((a, b) => b.pubTS - a.pubTS);
-        break;
-      case 'new':
-        vids.sort((a, b) => (b.isNew ? 1 : 0) - (a.isNew ? 1 : 0) || b.pubTS - a.pubTS);
-        break;
-      case 'views':
-        vids.sort((a, b) => (b.viewCountNum || 0) - (a.viewCountNum || 0));
-        break;
-      case 'name':
-        vids.sort((a, b) => a.channelTitle.localeCompare(b.channelTitle) || b.pubTS - a.pubTS);
-        break;
-    }
-
-    this.filteredVideos = vids;
+    this.filteredVideos = this.sortVideos(vids, 'pubTS');
   }
 
   // ─── Rendering ────────────────────────────────────────────
 
+  getEffectiveViewMode() {
+    return (this.viewMode === 'swimlane' && this.view !== 'channels') ? 'grid' : this.viewMode;
+  }
+
   updateUI() {
-    this.applyFilters();
     this.buildChannelChips();
+    this.applyFilters();
     this.displayedCount = 0;
     this.D.feed.innerHTML = '';
-    this.D.feed.className = `feed view-${this.viewMode}`;
+    const effectiveMode = this.getEffectiveViewMode();
+    this.D.feed.className = `feed view-${effectiveMode}`;
+    this.updateViewModeButtons();
 
-    if (this.viewMode === 'swimlane' && this.view === 'channels') {
+    if (effectiveMode === 'swimlane') {
       this.renderSwimlanes();
     } else {
       this.renderMore();
@@ -389,9 +504,13 @@ class FeedApp {
   }
 
   updateViewModeButtons() {
-    this.D.viewGrid?.classList.toggle('active', this.viewMode === 'grid');
-    this.D.viewCompact?.classList.toggle('active', this.viewMode === 'compact');
-    this.D.viewSwimlane?.classList.toggle('active', this.viewMode === 'swimlane');
+    const activeMode = this.getEffectiveViewMode();
+    this.D.viewGrid?.classList.toggle('active', activeMode === 'grid');
+    this.D.viewCompact?.classList.toggle('active', activeMode === 'compact');
+    this.D.viewSwimlane?.classList.toggle('active', activeMode === 'swimlane');
+    this.D.viewGrid?.setAttribute('aria-pressed', String(activeMode === 'grid'));
+    this.D.viewCompact?.setAttribute('aria-pressed', String(activeMode === 'compact'));
+    this.D.viewSwimlane?.setAttribute('aria-pressed', String(activeMode === 'swimlane'));
   }
 
   switchViewMode(mode) {
@@ -414,25 +533,31 @@ class FeedApp {
     let newCount = 0;
     for (const v of this.allChannelVideos) {
       if (v.pubTS >= cutoff) {
-        if (!this.hideWatched || !this.watchedVideos[v.id]) {
+        if ((!this.hideWatched || !this.watchedVideos[v.id]) && this.matchesContentFilter(v)) {
           channelCounts.set(v.channelTitle, (channelCounts.get(v.channelTitle) || 0) + 1);
           if (v.isNew) newCount++;
         }
       }
     }
 
-    const sortedChannels = [...channelCounts.keys()].sort();
+    if (this.activeChannelChip === 'new' && newCount === 0) {
+      this.activeChannelChip = 'all';
+    } else if (this.activeChannelChip !== 'all' && this.activeChannelChip !== 'new' && !channelCounts.has(this.activeChannelChip)) {
+      this.activeChannelChip = 'all';
+    }
+
+    const sortedChannels = [...channelCounts.keys()].sort((a, b) => a.localeCompare(b));
     const totalTimeMatching = [...channelCounts.values()].reduce((a, b) => a + b, 0);
 
-    let html = `<button class="chip ${this.activeChannelChip === 'all' ? 'active' : ''}" data-chip="all">All (${totalTimeMatching})</button>`;
+    let html = `<button type="button" class="chip ${this.activeChannelChip === 'all' ? 'active' : ''}" data-chip="all">All (${totalTimeMatching})</button>`;
     if (newCount > 0) {
-      html += `<button class="chip ${this.activeChannelChip === 'new' ? 'active' : ''}" data-chip="new">✨ New (${newCount})</button>`;
+      html += `<button type="button" class="chip ${this.activeChannelChip === 'new' ? 'active' : ''}" data-chip="new">✨ New (${newCount})</button>`;
     }
 
     for (const ch of sortedChannels) {
       const count = channelCounts.get(ch) || 0;
       const isAct = this.activeChannelChip === ch;
-      html += `<button class="chip ${isAct ? 'active' : ''}" data-chip="${this.esc(ch)}">${this.esc(ch)} (${count})</button>`;
+      html += `<button type="button" class="chip ${isAct ? 'active' : ''}" data-chip="${this.esc(ch)}">${this.esc(ch)} (${count})</button>`;
     }
 
     this.D.chipScroll.innerHTML = html;
@@ -460,6 +585,16 @@ class FeedApp {
 
     this.D.feed.appendChild(fragment);
     this.displayedCount = end;
+
+    if (this.getEffectiveViewMode() !== 'swimlane' && this.displayedCount < this.filteredVideos.length) {
+      requestAnimationFrame(() => {
+        if (this.getEffectiveViewMode() !== 'swimlane' &&
+            this.displayedCount < this.filteredVideos.length &&
+            this.D.sentinel.getBoundingClientRect().top <= window.innerHeight + 400) {
+          this.renderMore();
+        }
+      });
+    }
   }
 
   renderSwimlanes() {
@@ -482,13 +617,13 @@ class FeedApp {
       groupEl.className = 'swimlane-group';
 
       const color = this.channelColors.get(channelTitle) || '#555';
-      const initial = (channelTitle || '?')[0];
+      const initial = Array.from((channelTitle || '?').trim())[0] || '?';
 
       groupEl.innerHTML = `
         <div class="swimlane-header">
           <div class="swimlane-title-wrap">
-            <div class="card-avatar" style="background:${color};width:28px;height:28px;font-size:12px;">${this.esc(initial)}</div>
-            <h2 class="swimlane-title" data-channel="${this.esc(channelTitle)}">${this.esc(channelTitle)}</h2>
+            <div class="card-avatar" style="background:${this.esc(color)};width:28px;height:28px;font-size:12px;">${this.esc(initial)}</div>
+            <h2 class="swimlane-title" data-channel="${this.esc(channelTitle)}" tabindex="0">${this.esc(channelTitle)}</h2>
             <span class="swimlane-count">${vids.length}</span>
           </div>
         </div>
@@ -512,22 +647,27 @@ class FeedApp {
     const isWatched = !!this.watchedVideos[v.id];
     const inWL = this.watchLaterMap.has(v.id);
     const color = this.channelColors.get(v.channelTitle) || '#555';
-    const initial = (v.channelTitle || '?')[0];
+    const initial = Array.from((v.channelTitle || '?').trim())[0] || '?';
+    const safeVideoUrl = this.safeUrl(v.url) || (this.isValidVideoId(v.id) ? `https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}` : '');
+    const safeChannelUrl = this.safeUrl(v.channelUrl);
 
     const card = document.createElement('div');
     card.className = `card${isWatched ? ' watched-card' : ''}`;
     card.dataset.id = v.id;
-    card.dataset.url = v.url;
-    card.dataset.channelUrl = v.channelUrl || '';
+    card.dataset.url = safeVideoUrl;
+    card.dataset.channelUrl = safeChannelUrl;
     card.dataset.channelTitle = v.channelTitle || '';
     card.tabIndex = 0;
     card.style.animationDelay = `${(index % PAGE_SIZE) * 20}ms`;
 
-    const thumb = v.thumbnail || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`;
+    const thumb = this.safeThumbUrl(v.thumbnail, v.id);
     const duration = v.duration || '';
     const viewsText = v.views || '';
     const published = v.published || '';
     const stats = [viewsText, published].filter(Boolean).join(' · ');
+    const safeIdAttr = this.esc(v.id);
+    const wlLabel = `${inWL ? 'Remove from' : 'Add to'} Watch Later`;
+    const wLabel = `${isWatched ? 'Unmark' : 'Mark'} Watched`;
 
     card.innerHTML = `
       <div class="card-thumb">
@@ -536,25 +676,25 @@ class FeedApp {
         ${v.isLive ? `<span class="card-badge live">LIVE</span>` : ''}
         ${v.isNew ? `<span class="card-badge new-badge">NEW</span>` : ''}
         <div class="card-actions">
-          <button class="card-action play-action" title="Play Video in In-Feed Modal" data-id="${v.id}">
+          <button type="button" class="card-action play-action" title="Play Video in In-Feed Modal" aria-label="Play Video in In-Feed Modal" data-id="${safeIdAttr}">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
           </button>
-          <button class="card-action ai-action" title="On-Device AI Video Summary" data-id="${v.id}">
+          <button type="button" class="card-action ai-action" title="On-Device AI Video Summary" aria-label="On-Device AI Video Summary" data-id="${safeIdAttr}">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M9.5 2l1.6 4.9L16 8.5l-4.9 1.6L9.5 15l-1.6-4.9L3 8.5l4.9-1.6L9.5 2zm8 10l.9 2.7 2.7.9-2.7.9-.9 2.7-.9-2.7L13.8 15.6l2.7-.9.9-2.7z"/></svg>
           </button>
-          <button class="card-action wl-action${inWL ? ' is-active' : ''}" title="${inWL ? 'Remove from' : 'Add to'} Watch Later" data-id="${v.id}">
+          <button type="button" class="card-action wl-action${inWL ? ' is-active' : ''}" title="${this.esc(wlLabel)}" aria-label="${this.esc(wlLabel)}" data-id="${safeIdAttr}">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67V7z"/></svg>
           </button>
-          <button class="card-action watched-action${isWatched ? ' is-active' : ''}" title="${isWatched ? 'Unmark' : 'Mark'} Watched" data-id="${v.id}">
+          <button type="button" class="card-action watched-action${isWatched ? ' is-active' : ''}" title="${this.esc(wLabel)}" aria-label="${this.esc(wLabel)}" data-id="${safeIdAttr}">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
           </button>
         </div>
       </div>
       <div class="card-meta">
-        <div class="card-avatar" style="background:${color}">${this.esc(initial)}</div>
+        <div class="card-avatar" style="background:${this.esc(color)}">${this.esc(initial)}</div>
         <div class="card-info">
           <h3 class="card-title" title="${this.esc(v.title)}">${this.esc(v.title)}</h3>
-          <span class="card-channel" data-channel-url="${this.esc(v.channelUrl || '')}">${this.esc(v.channelTitle)}</span>
+          <span class="card-channel" data-channel-url="${this.esc(safeChannelUrl)}">${this.esc(v.channelTitle)}</span>
           <span class="card-stats">${this.esc(stats)}</span>
         </div>
       </div>`;
@@ -564,22 +704,27 @@ class FeedApp {
   }
 
   attachHoverPreview(card, videoId) {
+    if (!this.isValidVideoId(videoId)) return;
     const img = card.querySelector('.card-thumb img');
     if (!img) return;
 
     let timer = null;
-    const animatedSrc = `https://i.ytimg.com/an_webp/${videoId}/mqdefault_6s.webp?du=6000&p=0`;
+    const animatedSrc = `https://i.ytimg.com/an_webp/${encodeURIComponent(videoId)}/mqdefault_6s.webp?du=6000&p=0`;
 
     card.addEventListener('mouseenter', () => {
+      if (img.dataset.noAnim === '1' || img.dataset.fallbackApplied === '1') return;
+      clearTimeout(timer);
       timer = setTimeout(() => {
-        img.src = animatedSrc;
+        if (img.dataset.noAnim !== '1') {
+          img.src = animatedSrc;
+        }
       }, 250);
     });
 
     card.addEventListener('mouseleave', () => {
       clearTimeout(timer);
       const staticSrc = img.dataset.staticSrc;
-      if (staticSrc && img.src !== staticSrc) {
+      if (staticSrc && img.dataset.fallbackApplied !== '1' && img.src !== staticSrc) {
         img.src = staticSrc;
       }
     });
@@ -602,7 +747,7 @@ class FeedApp {
           <div class="empty-icon">📺</div>
           <h2>No Videos Stored Yet</h2>
           <p>Make sure your YouTube channels are inside your configured bookmark folder (<strong>"${this.esc(this.bookmarkFolder)}"</strong>), then click Check Now to scan.</p>
-          <button class="btn primary scan-now-btn" style="margin-top:16px;">⟳ Check Now</button>
+          <button type="button" class="btn primary scan-now-btn" style="margin-top:16px;">⟳ Check Now</button>
         </div>`;
       return;
     }
@@ -632,7 +777,7 @@ class FeedApp {
         <div class="empty-icon">🔍</div>
         <h2>No Videos Match Current Filters</h2>
         <p>Try switching format to <strong>All Formats</strong>, time to <strong>All time</strong>, or clear your search.</p>
-        <button class="btn primary clear-filters-btn" style="margin-top:16px;">Reset All Filters</button>
+        <button type="button" class="btn primary clear-filters-btn" style="margin-top:16px;">Reset All Filters</button>
       </div>`;
   }
 
@@ -643,7 +788,7 @@ class FeedApp {
 
     for (const v of this.allChannelVideos) {
       if (v.pubTS >= cutoff) {
-        if (!this.hideWatched || !this.watchedVideos[v.id]) {
+        if ((!this.hideWatched || !this.watchedVideos[v.id]) && this.matchesContentFilter(v)) {
           matchingChannels.add(v.channelTitle);
           if (v.isNew) newCount++;
         }
@@ -704,6 +849,7 @@ class FeedApp {
     this.D.btnHw.addEventListener('click', () => {
       this.hideWatched = !this.hideWatched;
       this.D.btnHw.classList.toggle('active', this.hideWatched);
+      this.D.btnHw.setAttribute('aria-pressed', String(this.hideWatched));
       this.D.setHw.checked = this.hideWatched;
       chrome.storage.sync.set({ hideWatched: this.hideWatched });
       this.updateUI();
@@ -726,16 +872,18 @@ class FeedApp {
     this.D.closeSettings.addEventListener('click', () => this.toggleSettings(false));
     this.D.settingsBackdrop.addEventListener('click', () => this.toggleSettings(false));
 
-    this.D.setFolder?.addEventListener('change', e => {
+    this.D.setFolder?.addEventListener('change', async e => {
       const val = e.target.value.trim() || 'Vid';
+      e.target.value = val;
+      if (val === this.bookmarkFolder) return;
       this.bookmarkFolder = val;
-      chrome.storage.sync.set({ bookmarkFolder: val });
+      await chrome.storage.sync.set({ bookmarkFolder: val });
       this.toast(`Monitoring folder: ${val}`, 'info');
       this.checkNow();
     });
 
     this.D.setInt.addEventListener('change', e => {
-      this.set.checkInterval = parseInt(e.target.value);
+      this.set.checkInterval = parseInt(e.target.value, 10) || 15;
       chrome.storage.sync.set({ checkInterval: this.set.checkInterval });
     });
     this.D.setOpen.addEventListener('change', e => {
@@ -745,6 +893,7 @@ class FeedApp {
     this.D.setHw.addEventListener('change', e => {
       this.hideWatched = e.target.checked;
       this.D.btnHw.classList.toggle('active', this.hideWatched);
+      this.D.btnHw.setAttribute('aria-pressed', String(this.hideWatched));
       chrome.storage.sync.set({ hideWatched: this.hideWatched });
       this.updateUI();
     });
@@ -761,8 +910,9 @@ class FeedApp {
     this.D.playerBackdrop?.addEventListener('click', () => this.closePlayerModal());
     this.D.playerPip?.addEventListener('click', () => this.openInDocumentPiP());
     this.D.playerOpenTab?.addEventListener('click', () => {
-      if (this.currentPlayingVideo?.url) {
-        chrome.tabs.create({ url: this.currentPlayingVideo.url, active: true });
+      const targetUrl = this.safeUrl(this.currentPlayingVideo?.url);
+      if (targetUrl) {
+        chrome.tabs.create({ url: targetUrl, active: true });
         this.closePlayerModal();
       }
     });
@@ -788,10 +938,21 @@ class FeedApp {
       this.updateUI();
     });
 
-    // Image fallback
+    // Image fallback & animated WebP error recovery
     this.D.feed.addEventListener('error', e => {
-      if (e.target && e.target.tagName === 'IMG') {
-        e.target.src = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9"><rect fill="%23272727" width="16" height="9"/></svg>';
+      const img = e.target;
+      if (!img || img.tagName !== 'IMG') return;
+      if (img.src.includes('/an_webp/')) {
+        img.dataset.noAnim = '1';
+        const staticSrc = this.safeUrl(img.dataset.staticSrc);
+        if (staticSrc && img.src !== staticSrc) {
+          img.src = staticSrc;
+          return;
+        }
+      }
+      if (img.dataset.fallbackApplied !== '1') {
+        img.dataset.fallbackApplied = '1';
+        img.src = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9"><rect fill="%23272727" width="16" height="9"/></svg>';
       }
     }, true);
 
@@ -802,9 +963,13 @@ class FeedApp {
       if (target.closest('.clear-filters-btn')) {
         this.timeFilter = 'all';
         this.contentFilter = 'all';
+        this.hideWatched = false;
         this.D.fTime.value = 'all';
         if (this.D.fContent) this.D.fContent.value = 'all';
-        chrome.storage.sync.set({ timeFilter: 'all', contentFilter: 'all' });
+        this.D.btnHw.classList.remove('active');
+        this.D.btnHw.setAttribute('aria-pressed', 'false');
+        this.D.setHw.checked = false;
+        chrome.storage.sync.set({ timeFilter: 'all', contentFilter: 'all', hideWatched: false });
         this.activeChannelChip = 'all';
         this.searchQuery = '';
         this.D.search.value = '';
@@ -860,7 +1025,7 @@ class FeedApp {
       const chLink = target.closest('.card-channel') || target.closest('.swimlane-title');
       if (chLink) {
         e.stopPropagation();
-        const url = chLink.dataset.channelUrl;
+        const url = this.safeUrl(chLink.dataset.channelUrl);
         if (url) {
           chrome.tabs.create({ url, active: true });
         } else if (chLink.dataset.channel) {
@@ -871,16 +1036,8 @@ class FeedApp {
       }
 
       const card = target.closest('.card');
-      if (card && card.dataset.url) {
-        if (this.set.autoOpen === 'modal') {
-          this.openPlayerModal({
-            id: card.dataset.id,
-            url: card.dataset.url,
-            title: card.querySelector('.card-title')?.textContent || 'Playing Video'
-          });
-        } else {
-          this.openVideo(card.dataset.url, card.dataset.id);
-        }
+      if (card && !card.classList.contains('skeleton') && card.dataset.id) {
+        this.openVideoFromCard(card);
       }
     });
   }
@@ -891,6 +1048,9 @@ class FeedApp {
     this.D.tabCh.classList.toggle('active', vw === 'channels');
     this.D.tabWl.classList.toggle('active', vw === 'watchLater');
     this.D.tabWv.classList.toggle('active', vw === 'watched');
+    this.D.tabCh.setAttribute('aria-selected', String(vw === 'channels'));
+    this.D.tabWl.setAttribute('aria-selected', String(vw === 'watchLater'));
+    this.D.tabWv.setAttribute('aria-selected', String(vw === 'watched'));
 
     // Controls visibility
     const isCh = vw === 'channels';
@@ -899,17 +1059,12 @@ class FeedApp {
     this.D.btnHw.style.display = isCh ? 'inline-flex' : 'none';
     this.D.viewSwimlane.style.display = isCh ? 'inline-flex' : 'none';
 
-    if (this.viewMode === 'swimlane' && !isCh) {
-      this.viewMode = 'grid';
-      this.updateViewModeButtons();
-    }
-
     this.updateUI();
   }
 
   setupInfiniteScroll() {
     this.observer = new IntersectionObserver(entries => {
-      if (entries[0].isIntersecting && this.viewMode !== 'swimlane' && this.displayedCount < this.filteredVideos.length) {
+      if (entries[0].isIntersecting && this.getEffectiveViewMode() !== 'swimlane' && this.displayedCount < this.filteredVideos.length) {
         this.renderMore();
       }
     }, { rootMargin: '400px' });
@@ -919,21 +1074,25 @@ class FeedApp {
   setupKeyboard() {
     document.addEventListener('keydown', e => {
       if (!this.D.settingsOverlay.classList.contains('hidden')) {
-        if (e.key === 'Escape') this.toggleSettings(false);
+        if (e.key === 'Escape') { e.preventDefault(); this.toggleSettings(false); }
         return;
       }
       if (!this.D.playerModal.classList.contains('hidden')) {
-        if (e.key === 'Escape') this.closePlayerModal();
+        if (e.key === 'Escape') { e.preventDefault(); this.closePlayerModal(); }
         return;
       }
       if (!this.D.aiModal.classList.contains('hidden')) {
-        if (e.key === 'Escape') this.toggleAIModal(false);
+        if (e.key === 'Escape') { e.preventDefault(); this.toggleAIModal(false); }
         return;
       }
 
-      const isInput = document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'SELECT';
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
 
-      switch (e.key) {
+      const active = document.activeElement;
+      const isInput = ['INPUT', 'SELECT', 'TEXTAREA'].includes(active?.tagName) || !!active?.isContentEditable;
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+
+      switch (key) {
         case '/':
           if (!isInput) {
             e.preventDefault();
@@ -941,11 +1100,15 @@ class FeedApp {
           }
           break;
         case 'Escape':
-          if (isInput) {
+          if (active === this.D.search) {
             this.D.search.blur();
-            this.D.search.value = '';
-            this.searchQuery = '';
-            this.updateUI();
+            if (this.D.search.value || this.searchQuery) {
+              this.D.search.value = '';
+              this.searchQuery = '';
+              this.updateUI();
+            }
+          } else if (isInput) {
+            active.blur();
           }
           break;
         case 'j':
@@ -958,14 +1121,21 @@ class FeedApp {
           break;
         case 'Enter':
           if (!isInput) {
-            const focused = this.getFocusedCard();
-            if (focused?.dataset.url) this.openVideo(focused.dataset.url, focused.dataset.id);
+            if (active?.classList.contains('card') && active.dataset.id) {
+              e.preventDefault();
+              this.openVideoFromCard(active);
+            } else if (active?.classList.contains('swimlane-title') && active.dataset.channel) {
+              e.preventDefault();
+              this.activeChannelChip = active.dataset.channel;
+              this.updateUI();
+            }
           }
           break;
         case 'p':
           if (!isInput) {
             const focused = this.getFocusedCard();
             if (focused?.dataset.id) {
+              e.preventDefault();
               this.openPlayerModal({
                 id: focused.dataset.id,
                 url: focused.dataset.url,
@@ -978,6 +1148,7 @@ class FeedApp {
           if (!isInput) {
             const focused = this.getFocusedCard();
             if (focused?.dataset.id) {
+              e.preventDefault();
               this.openAISummary({
                 id: focused.dataset.id,
                 url: focused.dataset.url,
@@ -992,14 +1163,14 @@ class FeedApp {
           if (!isInput) {
             const focused = this.getFocusedCard();
             const btn = focused?.querySelector('.wl-action');
-            if (btn) this.toggleWatchLater(btn);
+            if (btn) { e.preventDefault(); this.toggleWatchLater(btn); }
           }
           break;
         case 'm':
           if (!isInput) {
             const focused = this.getFocusedCard();
             const btn = focused?.querySelector('.watched-action');
-            if (btn) this.toggleWatched(btn);
+            if (btn) { e.preventDefault(); this.toggleWatched(btn); }
           }
           break;
         case 'r':
@@ -1010,51 +1181,140 @@ class FeedApp {
   }
 
   setupStorageListener() {
+    chrome.runtime.onMessage.addListener((msg) => {
+      if (msg?.type === 'announce' && msg.message) {
+        this.toast(msg.message, 'info');
+      }
+    });
+
     chrome.storage.onChanged.addListener(async (changes, area) => {
-      if (changes.channelResults || changes.watchedVideos || changes.watchLaterVideos) {
-        await this.loadData();
-        this.updateUI();
-        this.updateStatus();
+      if (area === 'local') {
+        if (changes.lastManualCheck) {
+          const val = changes.lastManualCheck.newValue;
+          if (typeof val === 'number' && Number.isFinite(val)) {
+            this.lastManualCheck = val;
+            if (this.timeFilter === 'sincelastvisit' && !changes.channelResults && !this.checking) {
+              this.updateUI();
+            }
+          }
+        }
+        if (changes.channelResults) {
+          if (!this.checking) {
+            await this.loadData();
+            this.updateUI();
+            this.updateStatus();
+          }
+        } else if (changes.watchedVideos || changes.watchLaterVideos) {
+          await this.loadData();
+          if (this.view === 'channels' && !this.hideWatched) {
+            this.syncVisibleCardsState();
+            this.updateStats();
+          } else {
+            this.updateUI();
+          }
+        }
       }
       if (area === 'sync') {
         if (changes.timeFilter) {
-          this.timeFilter = changes.timeFilter.newValue;
-          this.D.fTime.value = this.timeFilter;
-          this.updateUI();
+          const v = changes.timeFilter.newValue;
+          const nv = VALID_SETTINGS.timeFilter.has(v) ? v : '1month';
+          if (nv !== this.timeFilter) {
+            this.timeFilter = nv;
+            this.D.fTime.value = nv;
+            this.updateUI();
+          }
         }
         if (changes.contentFilter && this.D.fContent) {
-          this.contentFilter = changes.contentFilter.newValue;
-          this.D.fContent.value = this.contentFilter;
-          this.updateUI();
+          const v = changes.contentFilter.newValue;
+          const nv = VALID_SETTINGS.contentFilter.has(v) ? v : 'all';
+          if (nv !== this.contentFilter) {
+            this.contentFilter = nv;
+            this.D.fContent.value = nv;
+            this.updateUI();
+          }
         }
         if (changes.hideWatched) {
-          this.hideWatched = !!changes.hideWatched.newValue;
-          this.D.btnHw.classList.toggle('active', this.hideWatched);
-          this.D.setHw.checked = this.hideWatched;
-          this.updateUI();
+          const nv = !!changes.hideWatched.newValue;
+          if (nv !== this.hideWatched) {
+            this.hideWatched = nv;
+            this.D.btnHw.classList.toggle('active', nv);
+            this.D.btnHw.setAttribute('aria-pressed', String(nv));
+            this.D.setHw.checked = nv;
+            this.updateUI();
+          }
         }
         if (changes.feedSort) {
-          this.sortMode = changes.feedSort.newValue;
-          this.D.fSort.value = this.sortMode;
-          this.updateUI();
+          const v = changes.feedSort.newValue;
+          const nv = VALID_SETTINGS.feedSort.has(v) ? v : 'activity';
+          if (nv !== this.sortMode) {
+            this.sortMode = nv;
+            this.D.fSort.value = nv;
+            this.updateUI();
+          }
         }
         if (changes.feedViewMode) {
-          this.viewMode = changes.feedViewMode.newValue;
-          this.updateViewModeButtons();
-          this.updateUI();
+          const v = changes.feedViewMode.newValue;
+          const nv = VALID_SETTINGS.feedViewMode.has(v) ? v : 'grid';
+          if (nv !== this.viewMode) {
+            this.viewMode = nv;
+            this.updateViewModeButtons();
+            this.updateUI();
+          }
+        }
+        if (changes.checkInterval) {
+          const v = Number(changes.checkInterval.newValue);
+          this.set.checkInterval = VALID_SETTINGS.checkInterval.has(v) ? v : 15;
+          this.D.setInt.value = String(this.set.checkInterval);
+        }
+        if (changes.autoOpen) {
+          const v = changes.autoOpen.newValue;
+          this.set.autoOpen = VALID_SETTINGS.autoOpen.has(v) ? v : 'current';
+          this.D.setOpen.value = this.set.autoOpen;
+        }
+        if (changes.notifications) {
+          this.set.notifications = !!changes.notifications.newValue;
+          this.D.setNotif.checked = this.set.notifications;
         }
         if (changes.bookmarkFolder) {
-          this.bookmarkFolder = changes.bookmarkFolder.newValue || 'Vid';
+          this.bookmarkFolder = (typeof changes.bookmarkFolder.newValue === 'string' && changes.bookmarkFolder.newValue.trim())
+            ? changes.bookmarkFolder.newValue.trim()
+            : 'Vid';
           if (this.D.setFolder) this.D.setFolder.value = this.bookmarkFolder;
         }
       }
     });
   }
 
+  syncVisibleCardsState() {
+    this.D.wlBadge.textContent = this.watchLaterList.length;
+    this.D.wvBadge.textContent = Object.keys(this.watchedVideos).length;
+    for (const card of this.D.feed.querySelectorAll('.card:not(.skeleton)')) {
+      const id = card.dataset.id;
+      if (!id) continue;
+      const isWatched = !!this.watchedVideos[id];
+      const inWL = this.watchLaterMap.has(id);
+      card.classList.toggle('watched-card', isWatched);
+      const wBtn = card.querySelector('.watched-action');
+      if (wBtn) {
+        wBtn.classList.toggle('is-active', isWatched);
+        const wLabel = `${isWatched ? 'Unmark' : 'Mark'} Watched`;
+        wBtn.title = wLabel;
+        wBtn.setAttribute('aria-label', wLabel);
+      }
+      const wlBtn = card.querySelector('.wl-action');
+      if (wlBtn) {
+        wlBtn.classList.toggle('is-active', inWL);
+        const wlLabel = `${inWL ? 'Remove from' : 'Add to'} Watch Later`;
+        wlBtn.title = wlLabel;
+        wlBtn.setAttribute('aria-label', wlLabel);
+      }
+    }
+  }
+
   // ─── Card Focus Navigation ────────────────────────────────
 
   getFocusedCard() {
-    return this.D.feed.querySelector('.card:focus');
+    return document.activeElement?.closest('#feed .card:not(.skeleton)') || null;
   }
 
   moveFocus(dir) {
@@ -1068,53 +1328,90 @@ class FeedApp {
 
   // ─── Video Actions ────────────────────────────────────────
 
-  async openVideo(url, videoId) {
-    if (videoId && !this.watchedVideos[videoId]) {
-      this.watchedVideos[videoId] = Date.now();
-      chrome.runtime.sendMessage({ action: 'markVideoWatched', videoId }).catch(() => {});
-      const card = this.D.feed.querySelector(`.card[data-id="${videoId}"]`);
-      if (card) {
-        card.classList.add('watched-card');
-        card.querySelector('.watched-action')?.classList.add('is-active');
+  openVideoFromCard(card) {
+    const id = card.dataset.id;
+    const url = this.safeUrl(card.dataset.url) || (this.isValidVideoId(id) ? `https://www.youtube.com/watch?v=${encodeURIComponent(id)}` : '');
+    if (this.set.autoOpen === 'modal') {
+      this.openPlayerModal({
+        id,
+        url,
+        title: card.querySelector('.card-title')?.textContent || 'Playing Video'
+      });
+    } else if (url) {
+      this.openVideo(url, id);
+    }
+  }
+
+  markVideoWatchedLocally(videoId) {
+    if (!videoId || this.watchedVideos[videoId]) return;
+    this.watchedVideos[videoId] = Date.now();
+    chrome.runtime.sendMessage({ action: 'markVideoWatched', videoId }).catch(() => {});
+    const card = this.D.feed.querySelector(`.card[data-id="${CSS.escape(videoId)}"]`);
+    if (card) {
+      card.classList.add('watched-card');
+      const wBtn = card.querySelector('.watched-action');
+      if (wBtn) {
+        wBtn.classList.add('is-active');
+        wBtn.title = 'Unmark Watched';
+        wBtn.setAttribute('aria-label', 'Unmark Watched');
       }
-      this.D.wvBadge.textContent = Object.keys(this.watchedVideos).length;
+    }
+    this.D.wvBadge.textContent = Object.keys(this.watchedVideos).length;
+    this.updateStats();
+  }
+
+  async openVideo(url, videoId) {
+    const targetUrl = this.safeUrl(url);
+    if (!targetUrl) {
+      this.toast('Invalid video URL', 'error');
+      return;
     }
 
-    if (this.set.autoOpen === 'current') {
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      if (tab) chrome.tabs.update(tab.id, { url });
-    } else {
-      chrome.tabs.create({ url, active: this.set.autoOpen !== 'background' });
+    this.markVideoWatchedLocally(videoId);
+
+    try {
+      if (this.set.autoOpen === 'current') {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (tab?.id) await chrome.tabs.update(tab.id, { url: targetUrl });
+      } else {
+        await chrome.tabs.create({ url: targetUrl, active: this.set.autoOpen !== 'background' });
+      }
+    } catch {
+      this.toast('Failed to open video tab', 'error');
     }
   }
 
   openPlayerModal(video) {
-    this.currentPlayingVideo = video;
-    this.D.playerTitle.textContent = video.title || 'Playing Video';
-    this.D.playerIframe.src = `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1`;
-    this.D.playerModal.classList.remove('hidden');
-
-    // Auto mark watched
-    if (video.id && !this.watchedVideos[video.id]) {
-      this.watchedVideos[video.id] = Date.now();
-      chrome.runtime.sendMessage({ action: 'markVideoWatched', videoId: video.id }).catch(() => {});
-      const card = this.D.feed.querySelector(`.card[data-id="${video.id}"]`);
-      if (card) {
-        card.classList.add('watched-card');
-        card.querySelector('.watched-action')?.classList.add('is-active');
-      }
-      this.D.wvBadge.textContent = Object.keys(this.watchedVideos).length;
+    if (!video || !this.isValidVideoId(video.id)) {
+      this.toast('Cannot play video: invalid video ID', 'error');
+      return;
     }
+    this.lastModalOpener = document.activeElement;
+    const fallbackUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(video.id)}`;
+    this.currentPlayingVideo = {
+      ...video,
+      url: this.safeUrl(video.url) || fallbackUrl
+    };
+    this.D.playerTitle.textContent = video.title || 'Playing Video';
+    this.D.playerIframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.id)}?autoplay=1`;
+    this.D.playerModal.classList.remove('hidden');
+    this.D.closePlayer?.focus();
+
+    this.markVideoWatchedLocally(video.id);
   }
 
   closePlayerModal() {
-    this.D.playerIframe.src = '';
+    this.D.playerIframe.src = 'about:blank';
     this.D.playerModal.classList.add('hidden');
     this.currentPlayingVideo = null;
+    if (this.lastModalOpener && typeof this.lastModalOpener.focus === 'function' && this.lastModalOpener.isConnected) {
+      this.lastModalOpener.focus();
+    }
+    this.lastModalOpener = null;
   }
 
   async openInDocumentPiP() {
-    if (!this.currentPlayingVideo) return;
+    if (!this.currentPlayingVideo || !this.isValidVideoId(this.currentPlayingVideo.id)) return;
     const { id, title } = this.currentPlayingVideo;
 
     if ('documentPictureInPicture' in window) {
@@ -1124,13 +1421,19 @@ class FeedApp {
           height: 315,
         });
 
-        pipWindow.document.body.innerHTML = `
-          <style>
-            body { margin: 0; background: #000; overflow: hidden; display: flex; align-items: center; justify-content: center; height: 100vh; font-family: sans-serif; }
-            iframe { width: 100%; height: 100%; border: none; }
-          </style>
-          <iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
-        `;
+        const doc = pipWindow.document;
+        doc.title = title || 'Playing Video';
+        const style = doc.createElement('style');
+        style.textContent = 'body{margin:0;background:#000;overflow:hidden;display:flex;align-items:center;justify-content:center;height:100vh;}iframe{width:100%;height:100%;border:none;}';
+        doc.head.appendChild(style);
+
+        const iframe = doc.createElement('iframe');
+        iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1`;
+        iframe.allow = 'autoplay; encrypted-media; picture-in-picture';
+        iframe.allowFullscreen = true;
+        iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+        doc.body.appendChild(iframe);
+
         this.closePlayerModal();
         this.toast('Playing in Document PiP window', 'info');
         return;
@@ -1139,75 +1442,110 @@ class FeedApp {
       }
     }
 
-    // Fallback: open background or tab
-    chrome.tabs.create({ url: `https://www.youtube.com/watch?v=${id}`, active: false });
+    // Fallback: open background tab
+    chrome.tabs.create({ url: `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`, active: false });
     this.toast('Opened in background tab', 'info');
   }
 
   // ─── On-Device AI Summarizer ──────────────────────────────
 
   async openAISummary(video) {
+    if (!video || !this.isValidVideoId(video.id)) {
+      this.toast('Cannot summarize: invalid video ID', 'error');
+      return;
+    }
+
+    const reqId = ++this.aiRequestId;
+    this.lastModalOpener = document.activeElement;
     this.currentAIVideo = video;
     this.toggleAIModal(true);
 
+    const safeThumb = this.safeThumbUrl(video.thumbnail, video.id);
     this.D.aiVideoPreview.innerHTML = `
-      <img src="${this.esc(video.thumbnail)}" alt="">
+      <img src="${this.esc(safeThumb)}" alt="">
       <div class="ai-preview-meta">
         <h3>${this.esc(video.title)}</h3>
         <span>${this.esc(video.channelTitle)}</span>
       </div>
     `;
+    const previewImg = this.D.aiVideoPreview.querySelector('img');
+    if (previewImg) {
+      previewImg.addEventListener('error', () => {
+        if (previewImg.dataset.fallbackApplied !== '1') {
+          previewImg.dataset.fallbackApplied = '1';
+          previewImg.src = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9"><rect fill="%23272727" width="16" height="9"/></svg>';
+        }
+      });
+    }
 
+    if (this.aiLoaderDefaultHTML) {
+      this.D.aiLoader.innerHTML = this.aiLoaderDefaultHTML;
+    }
+    this.D.aiError?.classList.add('hidden');
     this.D.aiLoader.classList.remove('hidden');
     this.D.aiResult.classList.add('hidden');
     this.D.aiCopyBtn.style.display = 'none';
 
+    let session = null;
     try {
       const resp = await chrome.runtime.sendMessage({
         action: 'getVideoTranscript',
         videoId: video.id
       });
+      if (reqId !== this.aiRequestId) return;
 
       const transcript = resp?.success ? resp.transcript : null;
       let coreSummary = '';
       let bullets = [];
 
       // Attempt Chrome Built-in AI (Prompt API / Gemini Nano)
-      if (window.ai?.languageModel) {
+      const lm = globalThis.LanguageModel || window.ai?.languageModel;
+      if (lm?.create) {
         try {
-          const session = await window.ai.languageModel.create({
+          session = await lm.create({
             systemPrompt: "You are a concise video analyst. For the provided YouTube transcript or metadata, produce a 1-sentence Core Thesis and exactly 3 Key Takeaways."
           });
+          if (reqId !== this.aiRequestId) return;
 
           const promptText = transcript
             ? `Transcript excerpt: "${transcript.slice(0, 3500)}". Summarize in 1 core sentence and 3 bullet points.`
             : `Title: "${video.title}", Channel: "${video.channelTitle}". Summarize key expectations in 1 sentence and 3 bullet points.`;
 
           const aiText = await session.prompt(promptText);
-          const lines = aiText.split('\n').filter(l => l.trim().length > 0);
+          if (reqId !== this.aiRequestId) return;
+          const lines = (aiText || '').split('\n').map(l => l.trim()).filter(Boolean);
 
-          coreSummary = lines[0]?.replace(/^core thesis:?/i, '').replace(/^summary:?/i, '').trim();
-          bullets = lines.slice(1).map(l => l.replace(/^[-*•\d.]+\s*/, '').trim()).filter(Boolean).slice(0, 3);
+          coreSummary = (lines[0] || '')
+            .replace(/^\*{0,2}core thesis:?\*{0,2}\s*/i, '')
+            .replace(/^\*{0,2}summary:?\*{0,2}\s*/i, '')
+            .trim();
+          bullets = lines.slice(1)
+            .map(l => l.replace(/^[-*•\d.)]+\s*/, '').trim())
+            .filter(l => l && !/^(key takeaways|takeaways):?$/i.test(l))
+            .slice(0, 3);
         } catch (aiErr) {
           console.warn('Chrome AI Prompt API encountered error, falling back:', aiErr);
+        } finally {
+          session?.destroy?.();
+          session = null;
         }
       }
 
       // Smart heuristic fallback if AI not enabled or transcript limited
       if (!coreSummary) {
         if (transcript) {
-          const sentences = transcript.split('. ').filter(s => s.trim().length > 25);
-          coreSummary = sentences[0] ? sentences[0].trim() + '.' : `Summary for "${video.title}".`;
+          const sentences = transcript.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 25);
+          coreSummary = sentences[0] ? sentences[0].trim() : `Summary for "${video.title}".`;
           bullets = [
-            sentences[1] ? sentences[1].trim() + '.' : 'Comprehensive discussion of core concepts.',
-            sentences[2] ? sentences[2].trim() + '.' : 'Practical demonstrations and walkthroughs.',
-            sentences[3] ? sentences[3].trim() + '.' : 'Key takeaways, conclusions, and next steps.'
+            sentences[1] ? sentences[1].trim() : 'Comprehensive discussion of core concepts.',
+            sentences[2] ? sentences[2].trim() : 'Practical demonstrations and walkthroughs.',
+            sentences[3] ? sentences[3].trim() : 'Key takeaways, conclusions, and next steps.'
           ];
         } else {
           coreSummary = `Direct captions are disabled for this upload.`;
           bullets = [
-            `Creator: ${video.channelTitle}`,
-            `Video Title: "${video.title}"`,
+            `Creator: ${video.channelTitle || 'Unknown'}`,
+            `Video Title: "${video.title || 'Untitled'}"`,
             `💡 Enable Chrome Gemini Nano via chrome://flags/#prompt-api-for-gemini-nano for on-device summaries.`
           ];
         }
@@ -1220,13 +1558,32 @@ class FeedApp {
       this.D.aiResult.classList.remove('hidden');
       this.D.aiCopyBtn.style.display = 'inline-flex';
     } catch (e) {
-      this.D.aiLoader.innerHTML = `<p style="color:var(--accent-danger)">Failed to generate summary: ${this.esc(e.message)}</p>`;
+      if (reqId !== this.aiRequestId) return;
+      this.D.aiLoader.classList.add('hidden');
+      if (this.D.aiError) {
+        this.D.aiError.textContent = `Failed to generate summary: ${e?.message || 'Unknown error'}`;
+        this.D.aiError.classList.remove('hidden');
+      } else {
+        this.D.aiLoader.classList.remove('hidden');
+        this.D.aiLoader.innerHTML = `<p style="color:var(--accent-danger)">Failed to generate summary: ${this.esc(e?.message || 'Unknown error')}</p>`;
+      }
+    } finally {
+      session?.destroy?.();
     }
   }
 
   toggleAIModal(show) {
     this.D.aiModal.classList.toggle('hidden', !show);
-    if (!show) this.currentAIVideo = null;
+    if (show) {
+      this.D.closeAi?.focus();
+    } else {
+      this.aiRequestId++;
+      this.currentAIVideo = null;
+      if (this.lastModalOpener && typeof this.lastModalOpener.focus === 'function' && this.lastModalOpener.isConnected) {
+        this.lastModalOpener.focus();
+      }
+      this.lastModalOpener = null;
+    }
   }
 
   copyAISummary() {
@@ -1246,57 +1603,80 @@ class FeedApp {
 
   async toggleWatchLater(btn) {
     const id = btn.dataset.id;
+    if (!id) return;
     btn.disabled = true;
     try {
       if (this.watchLaterMap.has(id)) {
-        await chrome.runtime.sendMessage({ action: 'removeFromWatchLater', videoId: id });
+        const res = await chrome.runtime.sendMessage({ action: 'removeFromWatchLater', videoId: id });
+        this.assertSendSuccess(res, 'Failed to remove from Watch Later');
         this.watchLaterMap.delete(id);
         this.watchLaterList = this.watchLaterList.filter(v => v.id !== id);
         btn.classList.remove('is-active');
+        btn.title = 'Add to Watch Later';
+        btn.setAttribute('aria-label', btn.title);
         this.toast('Removed from Watch Later', 'info');
       } else {
         const card = btn.closest('.card');
+        const existingMeta = this.allChannelVideos.find(item => item.id === id);
+        const safeVideoUrl = this.safeUrl(existingMeta?.url || card?.dataset.url) || (this.isValidVideoId(id) ? `https://www.youtube.com/watch?v=${encodeURIComponent(id)}` : '');
         const video = {
           id,
-          url: card.dataset.url,
-          title: card.querySelector('.card-title')?.textContent || '',
-          channelTitle: card.dataset.channelTitle || '',
-          published: card.querySelector('.card-stats')?.textContent || '',
-          thumbnail: card.querySelector('.card-thumb img')?.dataset.staticSrc || card.querySelector('.card-thumb img')?.src || '',
+          url: safeVideoUrl,
+          title: existingMeta?.title || card?.querySelector('.card-title')?.textContent || '',
+          channelTitle: existingMeta?.channelTitle || card?.dataset.channelTitle || '',
+          published: existingMeta?.published || card?.querySelector('.card-stats')?.textContent || '',
+          thumbnail: this.safeThumbUrl(existingMeta?.thumbnail || card?.querySelector('.card-thumb img')?.dataset.staticSrc || card?.querySelector('.card-thumb img')?.src, id),
         };
-        await chrome.runtime.sendMessage({ action: 'addToWatchLater', video });
-        this.watchLaterMap.set(id, video);
-        this.watchLaterList.unshift(video);
+        const res = await chrome.runtime.sendMessage({ action: 'addToWatchLater', video });
+        this.assertSendSuccess(res, 'Failed to add to Watch Later');
+        const storedItem = res?.item || video;
+        this.watchLaterMap.set(id, storedItem);
+        if (!this.watchLaterList.some(v => v.id === id)) {
+          this.watchLaterList.unshift(storedItem);
+        }
         btn.classList.add('is-active');
+        btn.title = 'Remove from Watch Later';
+        btn.setAttribute('aria-label', btn.title);
         this.toast('Added to Watch Later', 'success');
       }
       this.D.wlBadge.textContent = this.watchLaterList.length;
       if (this.view === 'watchLater') this.updateUI();
     } catch { this.toast('Action failed', 'error'); }
-    btn.disabled = false;
+    finally { btn.disabled = false; }
   }
 
   async toggleWatched(btn) {
     const id = btn.dataset.id;
+    if (!id) return;
     const card = btn.closest('.card');
     btn.disabled = true;
     try {
-      if (this.watchedVideos[id]) {
-        delete this.watchedVideos[id];
+      const local = await chrome.storage.local.get(['watchedVideos']);
+      const fresh = (local.watchedVideos && typeof local.watchedVideos === 'object' && !Array.isArray(local.watchedVideos))
+        ? { ...local.watchedVideos }
+        : {};
+      if (fresh[id] || this.watchedVideos[id]) {
+        delete fresh[id];
+        this.watchedVideos = fresh;
         card?.classList.remove('watched-card');
         btn.classList.remove('is-active');
-        await chrome.storage.local.set({ watchedVideos: this.watchedVideos });
+        btn.title = 'Mark Watched';
+        btn.setAttribute('aria-label', btn.title);
+        await chrome.storage.local.set({ watchedVideos: fresh });
       } else {
-        this.watchedVideos[id] = Date.now();
+        fresh[id] = Date.now();
+        this.watchedVideos = fresh;
         card?.classList.add('watched-card');
         btn.classList.add('is-active');
-        await chrome.storage.local.set({ watchedVideos: this.watchedVideos });
-        if (this.hideWatched) setTimeout(() => this.updateUI(), 300);
+        btn.title = 'Unmark Watched';
+        btn.setAttribute('aria-label', btn.title);
+        await chrome.storage.local.set({ watchedVideos: fresh });
       }
       this.D.wvBadge.textContent = Object.keys(this.watchedVideos).length;
-      if (this.view === 'watched') this.updateUI();
+      if (this.view === 'watched' || this.hideWatched) this.updateUI();
+      else this.updateStats();
     } catch { this.toast('Action failed', 'error'); }
-    btn.disabled = false;
+    finally { btn.disabled = false; }
   }
 
   async checkNow() {
@@ -1307,7 +1687,8 @@ class FeedApp {
     this.updateStatus('Checking...', 'checking');
 
     try {
-      await chrome.runtime.sendMessage({ action: 'checkNow' });
+      const res = await chrome.runtime.sendMessage({ action: 'checkNow' });
+      this.assertSendSuccess(res, 'Check failed');
       await this.loadData();
       this.updateUI();
       this.toast('Feed refreshed!', 'success');
@@ -1322,13 +1703,25 @@ class FeedApp {
   }
 
   toggleSettings(show) {
-    this.D.settingsOverlay.classList.toggle('hidden', !show);
+    if (show) {
+      this.lastModalOpener = document.activeElement;
+      this.D.settingsOverlay.classList.remove('hidden');
+      this.populateFolderSuggestions();
+      this.D.closeSettings?.focus();
+    } else {
+      this.D.settingsOverlay.classList.add('hidden');
+      if (this.lastModalOpener && typeof this.lastModalOpener.focus === 'function' && this.lastModalOpener.isConnected) {
+        this.lastModalOpener.focus();
+      }
+      this.lastModalOpener = null;
+    }
   }
 
   async clearWatched() {
     if (!confirm('Clear all watched history?')) return;
     try {
-      await chrome.runtime.sendMessage({ action: 'clearWatchedVideos' });
+      const res = await chrome.runtime.sendMessage({ action: 'clearWatchedVideos' });
+      this.assertSendSuccess(res, 'Failed to clear watched history');
       this.watchedVideos = {};
       this.D.wvBadge.textContent = '0';
       this.updateUI();
@@ -1339,7 +1732,8 @@ class FeedApp {
   async clearCache() {
     if (!confirm('Clear video cache? Data will refresh on next check.')) return;
     try {
-      await chrome.runtime.sendMessage({ action: 'clearCache' });
+      const res = await chrome.runtime.sendMessage({ action: 'clearCache' });
+      this.assertSendSuccess(res, 'Failed to clear cache');
       this.toast('Cache cleared', 'success');
     } catch { this.toast('Failed', 'error'); }
   }
@@ -1352,8 +1746,9 @@ class FeedApp {
     }
     try {
       const r = await chrome.runtime.sendMessage({ action: 'getStatus' });
+      if (!r) throw new Error('No status');
       if (r.lastCheck) {
-        const ago = Math.floor((Date.now() - r.lastCheck) / 60000);
+        const ago = Math.max(0, Math.floor((Date.now() - r.lastCheck) / 60000));
         this.D.stText.textContent = `Last check: ${ago < 1 ? 'just now' : ago + 'm ago'}`;
         this.D.ind.className = `indicator ${r.lastCheckSuccess ? '' : 'error'}`;
       } else {
@@ -1367,10 +1762,13 @@ class FeedApp {
   }
 
   esc(s) {
-    if (!s) return '';
-    const d = document.createElement('div');
-    d.textContent = s;
-    return d.innerHTML;
+    if (s === null || s === undefined) return '';
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   toast(msg, type = 'success') {

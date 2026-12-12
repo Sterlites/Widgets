@@ -8,8 +8,7 @@
     "storage",
     "alarms",
     "tabs",
-    "notifications",
-    "contextMenus"
+    "notifications"
   ],
   "host_permissions": [
     "https://www.youtube.com/*"
@@ -19,7 +18,7 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://www.youtube.com/watch*"],
+      "matches": ["https://www.youtube.com/*"],
       "js": ["content-watch-sync.js"],
       "run_at": "document_idle"
     }
